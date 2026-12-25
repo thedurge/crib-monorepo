@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { ApiStatus } from '../components/ApiStatus'
-import { supabase } from '../lib/supabase'
+import { RoomAvatar } from '../components/RoomAvatar'
+import { FACES, FACES_ROOM } from '../lib/signInArt'
+import { supabase, supabaseConfigured } from '../lib/supabase'
 
 export default function SignInPage() {
     const [mode, setMode] = useState<'signin' | 'signup'>('signin')
@@ -33,30 +34,33 @@ export default function SignInPage() {
     }
 
     return (
-        <main className="page narrow">
-            <h1>Crib</h1>
-            <p className="muted">Keep your circle close.</p>
+        <main className="signin">
+            <div className="signin-faces" aria-hidden="true">
+                <RoomAvatar room={FACES_ROOM} people={FACES} meId="" size={400} />
+            </div>
+            <div className="signin-form">
+                <span className="wordmark">crib</span>
+                <h1>Hear from your people.</h1>
+                <p>Voice notes and calls for family, in whatever language each of you speaks.</p>
 
-            <form
-                className="card stack"
-                onSubmit={(event) => {
-                    event.preventDefault()
-                    void submit()
-                }}
-            >
-                <label>
-                    Email
+                <form
+                    onSubmit={(event) => {
+                        event.preventDefault()
+                        void submit()
+                    }}
+                >
+                    <label htmlFor="email">Email</label>
                     <input
+                        id="email"
                         type="email"
                         value={email}
                         onChange={(event) => setEmail(event.target.value)}
                         autoComplete="email"
                         required
                     />
-                </label>
-                <label>
-                    Password
+                    <label htmlFor="password">Password</label>
                     <input
+                        id="password"
                         type="password"
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
@@ -64,26 +68,17 @@ export default function SignInPage() {
                         minLength={6}
                         required
                     />
-                </label>
-                {message && (
-                    <p className="error" role="alert">
-                        {message}
-                    </p>
-                )}
-                <button type="submit" disabled={busy}>
-                    {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
+                    {message && <p className="error" role="alert">{message}</p>}
+                    {!supabaseConfigured && <p className="hint">Signing in needs the Supabase keys in .env.</p>}
+                    <button type="submit" className="button" disabled={busy || !supabaseConfigured}>
+                        {busy ? 'Please wait' : mode === 'signup' ? 'Create account' : 'Sign in'}
+                    </button>
+                </form>
+
+                <button type="button" className="text-button" onClick={() => setMode(mode === 'signup' ? 'signin' : 'signup')}>
+                    {mode === 'signup' ? 'I already have an account' : 'I need an account'}
                 </button>
-            </form>
-
-            <button
-                type="button"
-                className="link"
-                onClick={() => setMode(mode === 'signup' ? 'signin' : 'signup')}
-            >
-                {mode === 'signup' ? 'I already have an account' : 'I need an account'}
-            </button>
-
-            <ApiStatus />
+            </div>
         </main>
     )
 }

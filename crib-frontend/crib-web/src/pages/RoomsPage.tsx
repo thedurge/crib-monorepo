@@ -1,176 +1,113 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { api, errorMessage } from '../lib/api'
-import { LANGUAGES } from '../lib/languages'
-import { supabase } from '../lib/supabase'
-import type { Profile, RoomSummary } from '../types'
+import { useState } from 'react'
+import { NavLink, Outlet, useNavigate, useParams } from 'react-router'
+import { RoomAvatar } from '../components/RoomAvatar'
+import { errorMessage } from '../lib/api'
+import { clock, dayLabel, timeOfDay } from '../lib/format'
+import { createRoom, isDuo, joinRoom, useStore } from '../lib/store'
+import type { Room } from '../types'
 
 export default function RoomsPage() {
+    const { roomId } = useParams()
+    const { rooms, notes } = useStore()
+    const [adding, setAdding] = useState(false)
+
+    const lastActive = (room: Room) =>
+        notes.reduce((latest, note) => (note.roomId === room.id && note.createdAt > latest ? note.createdAt : latest), room.createdAt)
+    const sorted = [...rooms].sort((a, b) => lastActive(b).localeCompare(lastActive(a)))
+    const groups = sorted.filter((room) => !isDuo(room))
+    const duos = sorted.filter(isDuo)
+
+    return (
+        <div className={`rooms ${roomId ? 'has-room' : ''}`}>
+            <section className="room-list" aria-label="Your rooms">
+                <header>
+                    <h1>Rooms</h1>
+                    <button type="button" className="text-button" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+                        {adding ? 'Cancel' : 'New or join'}
+                    </button>
+                </header>
+                {adding && <AddRoom onDone={() => setAdding(false)} />}
+                {rooms.length === 0 && !adding && (
+                    <p className="notice">No rooms yet. Start one for your family, or join with a code someone sent you.</p>
+                )}
+                {groups.length > 0 && <ul>{groups.map((room) => <RoomLink key={room.id} room={room} />)}</ul>}
+                {duos.length > 0 && (
+                    <>
+                        <h2>Duos</h2>
+                        <ul>{duos.map((room) => <RoomLink key={room.id} room={room} />)}</ul>
+                    </>
+                )}
+            </section>
+            {roomId ? <Outlet key={roomId} /> : <p className="rooms-empty">Pick a room to hear what's been said.</p>}
+        </div>
+    )
+}
+
+function RoomLink({ room }: { room: Room }) {
+    const { people, meId, notes, unheard } = useStore()
+    const inRoom = notes.filter((note) => note.roomId === room.id)
+    const last = inRoom.at(-1)
+    const fresh = inRoom.filter((note) => unheard.includes(note.id)).length
+    const when = last && (dayLabel(last.createdAt) === 'Today' ? timeOfDay(last.createdAt) : dayLabel(last.createdAt))
+
+    return (
+        <li>
+            <NavLink to={`/rooms/${room.id}`} className="room-link">
+                <RoomAvatar room={room} people={people} meId={meId} size={56} />
+                <span className="room-link-text">
+                    <strong>{room.name}</strong>
+                    <span>
+                        {last
+                            ? `${last.senderId === meId ? 'You' : people[last.senderId].name}, ${clock(last.durationSec)}`
+                            : 'Nothing said yet'}
+                    </span>
+                </span>
+                <span className="room-link-side">
+                    <span>{when}</span>
+                    {fresh > 0 && <span className="count" aria-label={`${fresh} new`}>{fresh}</span>}
+                </span>
+            </NavLink>
+        </li>
+    )
+}
+
+function AddRoom({ onDone }: { onDone: () => void }) {
     const navigate = useNavigate()
-    const [profile, setProfile] = useState<Profile | null>(null)
-    const [rooms, setRooms] = useState<RoomSummary[] | null>(null)
-    const [error, setError] = useState<string | null>(null)
-    const [newRoomName, setNewRoomName] = useState('')
-    const [inviteCode, setInviteCode] = useState('')
+    const [name, setName] = useState('')
+    const [code, setCode] = useState('')
     const [busy, setBusy] = useState(false)
+    const [error, setError] = useState<string | null>(null)
 
-    // Runs once when the page opens: load my profile, then my rooms.
-    useEffect(() => {
-        let ignore = false
-
-        async function load() {
-            try {
-                const me = await api<Profile>('/api/me')
-                const myRooms = await api<RoomSummary[]>('/api/rooms')
-                if (!ignore) {
-                    setProfile(me)
-                    setRooms(myRooms)
-                }
-            } catch (err) {
-                if (!ignore) setError(errorMessage(err))
-            }
-        }
-
-        void load()
-        return () => {
-            ignore = true
-        }
-    }, [])
-
-    async function createRoom() {
+    async function go(action: () => Promise<string>) {
         setBusy(true)
         setError(null)
         try {
-            const room = await api<RoomSummary>('/api/rooms', {
-                method: 'POST',
-                body: { name: newRoomName },
-            })
-            navigate(`/rooms/${room.id}`)
+            const id = await action()
+            onDone()
+            navigate(`/rooms/${id}`)
         } catch (err) {
             setError(errorMessage(err))
             setBusy(false)
-        }
-    }
-
-    async function joinRoom() {
-        setBusy(true)
-        setError(null)
-        try {
-            const code = encodeURIComponent(inviteCode.trim())
-            const room = await api<RoomSummary>(`/api/invites/${code}/accept`, { method: 'POST' })
-            navigate(`/rooms/${room.id}`)
-        } catch (err) {
-            setError(errorMessage(err))
-            setBusy(false)
-        }
-    }
-
-    async function changeLanguage(preferredLang: string) {
-        if (!profile) return
-        setError(null)
-        try {
-            const updated = await api<Profile>('/api/me', {
-                method: 'PUT',
-                body: { displayName: profile.displayName, preferredLang },
-            })
-            setProfile(updated)
-        } catch (err) {
-            setError(errorMessage(err))
         }
     }
 
     return (
-        <main className="page">
-            <header className="row between">
-                <h1>Your rooms</h1>
-                <button type="button" className="link" onClick={() => void supabase.auth.signOut()}>
-                    Sign out
-                </button>
-            </header>
-
-            {error && (
-                <p className="error" role="alert">
-                    {error}
-                </p>
-            )}
-
-            {profile && (
-                <section className="card row between">
-                    <span>Hi, {profile.displayName}</span>
-                    <label className="row">
-                        I read in
-                        <select
-                            value={profile.preferredLang}
-                            onChange={(event) => void changeLanguage(event.target.value)}
-                        >
-                            {LANGUAGES.map((language) => (
-                                <option key={language.code} value={language.code}>
-                                    {language.name}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                </section>
-            )}
-
-            <section className="stack">
-                {rooms === null && !error && <p className="muted">Loading rooms…</p>}
-                {rooms?.length === 0 && (
-                    <p className="muted">No rooms yet. Create one below, or join with a code.</p>
-                )}
-                {rooms?.map((room) => (
-                    <Link key={room.id} to={`/rooms/${room.id}`} className="card room-tile">
-                        <strong>{room.name}</strong>
-                        <span className="muted">
-                            {room.memberCount} {room.memberCount === 1 ? 'member' : 'members'}
-                        </span>
-                    </Link>
-                ))}
-            </section>
-
-            <form
-                className="card stack"
-                onSubmit={(event) => {
-                    event.preventDefault()
-                    void createRoom()
-                }}
-            >
-                <label>
-                    Create a room
-                    <input
-                        value={newRoomName}
-                        onChange={(event) => setNewRoomName(event.target.value)}
-                        placeholder="Family, college friends…"
-                        maxLength={80}
-                        required
-                    />
-                </label>
-                <button type="submit" disabled={busy}>
-                    Create
-                </button>
+        <div className="add-room">
+            <form onSubmit={(event) => { event.preventDefault(); void go(() => createRoom(name.trim())) }}>
+                <label htmlFor="room-name">Start a room</label>
+                <div className="field-row">
+                    <input id="room-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Name it" maxLength={80} pattern=".*\S.*" required />
+                    <button type="submit" className="button" disabled={busy}>Start</button>
+                </div>
             </form>
-
-            <form
-                className="card stack"
-                onSubmit={(event) => {
-                    event.preventDefault()
-                    void joinRoom()
-                }}
-            >
-                <label>
-                    Join with a code
-                    <input
-                        value={inviteCode}
-                        onChange={(event) => setInviteCode(event.target.value)}
-                        placeholder="8-character code"
-                        maxLength={12}
-                        required
-                    />
-                </label>
-                <button type="submit" disabled={busy}>
-                    Join
-                </button>
+            <form onSubmit={(event) => { event.preventDefault(); void go(() => joinRoom(code)) }}>
+                <label htmlFor="room-code">Join with a code</label>
+                <div className="field-row">
+                    <input id="room-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="8 characters" maxLength={12} autoComplete="off" required />
+                    <button type="submit" className="button quiet" disabled={busy}>Join</button>
+                </div>
             </form>
-        </main>
+            {error && <p className="error" role="alert">{error}</p>}
+        </div>
     )
 }

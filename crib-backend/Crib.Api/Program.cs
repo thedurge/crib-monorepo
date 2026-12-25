@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using Crib.Api.Data;
 using Crib.Api.Models;
 using Crib.Api.Services;
@@ -10,13 +11,13 @@ builder.Services.Configure<SarvamOptions>(options =>
 {
     builder.Configuration.GetSection(SarvamOptions.SectionName).Bind(options);
 
-    // Allow clean flat env vars (from .env or Render/Koyeb dashboard)
-    options.ApiKey = Environment.GetEnvironmentVariable("SARVAM_API_KEY") ?? options.ApiKey;
-    options.BaseUrl = Environment.GetEnvironmentVariable("SARVAM_BASE_URL") ?? options.BaseUrl;
-    options.SttModel = Environment.GetEnvironmentVariable("SARVAM_STT_MODEL") ?? options.SttModel;
-    options.TranslateModel = Environment.GetEnvironmentVariable("SARVAM_TRANSLATE_MODEL") ?? options.TranslateModel;
-    options.LlmModel = Environment.GetEnvironmentVariable("SARVAM_LLM_MODEL") ?? options.LlmModel;
-    options.PrismModel = Environment.GetEnvironmentVariable("SARVAM_PRISM_MODEL") ?? options.PrismModel;
+    // Allow clean flat names, from env vars (Render/Koyeb dashboard) or "dotnet user-secrets" locally
+    options.ApiKey = builder.Configuration["SARVAM_API_KEY"] ?? options.ApiKey;
+    options.BaseUrl = builder.Configuration["SARVAM_BASE_URL"] ?? options.BaseUrl;
+    options.SttModel = builder.Configuration["SARVAM_STT_MODEL"] ?? options.SttModel;
+    options.TranslateModel = builder.Configuration["SARVAM_TRANSLATE_MODEL"] ?? options.TranslateModel;
+    options.LlmModel = builder.Configuration["SARVAM_LLM_MODEL"] ?? options.LlmModel;
+    options.PrismModel = builder.Configuration["SARVAM_PRISM_MODEL"] ?? options.PrismModel;
 });
 
 builder.Services.AddSingleton<FeedRankerService>();
@@ -50,11 +51,28 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddScoped<ProfileService>();
 
+// Voice notes: audio links from Supabase Storage, transcripts made in the background.
+builder.Services.AddHttpClient<SupabaseStorage>(client => client.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddSingleton<TranscriptQueue>();
+builder.Services.AddHostedService<NoteTranscriber>();
+
+// Each note and translation costs storage or Sarvam credits, so one person cannot send them endlessly.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, ct) =>
+        await context.HttpContext.Response.WriteAsJsonAsync(new { message = "That's a lot at once. Wait a minute and try again." }, ct);
+    options.AddPolicy("notes", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.GetSupabaseUserId(),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
+});
+
 var app = builder.Build();
 
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 // Exception handling middleware
 app.Use(async (context, next) =>
@@ -71,6 +89,13 @@ app.Use(async (context, next) =>
                 : 502;
 
         await context.Response.WriteAsJsonAsync(new { error = ex.Message });
+    }
+    catch (StorageException ex)
+    {
+        // The details are for our logs, not for whoever is using the app.
+        app.Logger.LogError(ex, "Supabase Storage failed.");
+        context.Response.StatusCode = 503;
+        await context.Response.WriteAsJsonAsync(new { message = "Voice notes are not available right now." });
     }
     catch (InvalidOperationException ex)
     {

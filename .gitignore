@@ -1,8 +1,14 @@
 # Secrets & local env
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+secrets.txt
+secrets.json
 appsettings.Development.json
+appsettings.*.local.json
+*.pem
+*.key
+*.pfx
 
 # .NET
 bin/
@@ -25,4 +31,6 @@ dist/
 *.mp3
 *.wav
 *.m4a
+*.webm
+*.ogg
 test-audio/

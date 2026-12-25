@@ -265,6 +265,7 @@ public sealed class SarvamClient : ISarvamClient
 
         var segments = new List<TranscriptSegment>();
         if (root.TryGetProperty("diarized_transcript", out var diarEl) &&
+            diarEl.ValueKind == JsonValueKind.Object &&
             diarEl.TryGetProperty("entries", out var entriesEl) &&
             entriesEl.ValueKind == JsonValueKind.Array)
         {
@@ -319,7 +320,8 @@ public sealed class SarvamClient : ISarvamClient
             target_language_code = request.TargetLanguageCode,
             model = _options.TranslateModel,
             mode = string.IsNullOrWhiteSpace(request.Mode) ? "modern-colloquial" : request.Mode,
-            numerals_format = "international"
+            numerals_format = "international",
+            output_script = request.OutputScript
         };
 
         using var req = new HttpRequestMessage(HttpMethod.Post, "/translate")
@@ -345,6 +347,43 @@ public sealed class SarvamClient : ISarvamClient
             SourceLanguageCode: raw.SourceLanguageCode ?? request.SourceLanguageCode,
             TargetLanguageCode: request.TargetLanguageCode
         );
+    }
+
+    public async Task<string> RomanizeAsync(
+        string text,
+        string? languageCode,
+        CancellationToken cancellationToken = default)
+    {
+        // Already in English letters, or nothing was said.
+        if (languageCode == "en-IN" || string.IsNullOrWhiteSpace(text)) return text;
+        EnsureApiKey();
+
+        var parts = new List<string>();
+        foreach (var part in SarvamText.Split(text))
+        {
+            var payload = new
+            {
+                input = part,
+                source_language_code = string.IsNullOrWhiteSpace(languageCode) ? "auto" : languageCode,
+                target_language_code = "en-IN"
+            };
+            using var req = new HttpRequestMessage(HttpMethod.Post, "/transliterate")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json")
+            };
+            req.Headers.Add("api-subscription-key", _options.ApiKey);
+
+            using var res = await _http.SendAsync(req, cancellationToken);
+            var body = await res.Content.ReadAsStringAsync(cancellationToken);
+            if (!res.IsSuccessStatusCode)
+            {
+                throw new SarvamApiException((int)res.StatusCode, $"Sarvam Transliterate failed ({(int)res.StatusCode}): {body}");
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            parts.Add(doc.RootElement.GetProperty("transliterated_text").GetString() ?? string.Empty);
+        }
+        return string.Join(' ', parts);
     }
 
     public async Task<ClipSelectionResponse> SelectClipsAsync(

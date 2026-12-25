@@ -12,3 +12,11 @@ public record RoomDetailDto(Guid Id, string Name, DateTimeOffset CreatedAt, List
 public record CreateRoomRequest(string Name);
 
 public record InviteDto(string Code, DateTimeOffset ExpiresAt);
+
+public record StartNoteRequest(string ContentType, float DurationSec, float[] Peaks, Guid? ReplyToId);
+public record NoteUploadDto(Guid Id, string Path, string Token);
+public record NoteTranslationDto(string Text);
+public record VoiceNoteDto(
+    Guid Id, Guid RoomId, Guid SenderId, DateTimeOffset CreatedAt, float DurationSec, float[] Peaks,
+    string? AudioUrl, Guid? ReplyToId, string Status,
+    string? LanguageCode, string? AsSpoken, Dictionary<string, string> Translations);

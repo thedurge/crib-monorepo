@@ -37,14 +37,15 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     return (await response.json()) as T
 }
 
-// The API answers errors as JSON with a "message" (ours) or a "title" (ASP.NET's own).
+// The API answers errors as JSON with a "message" (ours), an "error" (the AI endpoints) or a "title" (ASP.NET's own).
 async function readError(response: Response): Promise<string> {
     const text = await response.text()
     try {
         const parsed: unknown = JSON.parse(text)
         if (parsed !== null && typeof parsed === 'object') {
-            const body = parsed as { message?: unknown; title?: unknown }
+            const body = parsed as { message?: unknown; error?: unknown; title?: unknown }
             if (typeof body.message === 'string') return body.message
+            if (typeof body.error === 'string') return body.error
             if (typeof body.title === 'string') return body.title
         }
     } catch {
