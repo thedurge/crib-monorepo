@@ -22,6 +22,7 @@ builder.Services.Configure<SarvamOptions>(options =>
     options.SttModel = Environment.GetEnvironmentVariable("SARVAM_STT_MODEL") ?? options.SttModel;
     options.TranslateModel = Environment.GetEnvironmentVariable("SARVAM_TRANSLATE_MODEL") ?? options.TranslateModel;
     options.LlmModel = Environment.GetEnvironmentVariable("SARVAM_LLM_MODEL") ?? options.LlmModel;
+    options.PrismModel = Environment.GetEnvironmentVariable("SARVAM_PRISM_MODEL") ?? options.PrismModel;
 });
 
 builder.Services.AddSingleton<FeedRankerService>();

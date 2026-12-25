@@ -22,7 +22,8 @@ public static class AiEndpoints
                 {
                     stt = opts.SttModel,
                     translate = opts.TranslateModel,
-                    llm = opts.LlmModel
+                    llm = opts.LlmModel,
+                    prism = opts.PrismModel
                 }
             });
         });
