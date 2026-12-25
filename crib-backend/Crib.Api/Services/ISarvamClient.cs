@@ -1,0 +1,34 @@
+﻿using Crib.Api.Models;
+
+namespace Crib.Api.Services;
+
+public interface ISarvamClient
+{
+    Task<TranscribeResponse> TranscribeAsync(
+        Stream audioStream,
+        string fileName,
+        string contentType,
+        string? languageCode = null,
+        CancellationToken cancellationToken = default);
+
+    Task<BatchTranscribeResponse> TranscribeBatchAsync(
+        Stream audioStream,
+        string fileName,
+        string contentType,
+        string? languageCode = null,
+        bool withDiarization = true,
+        int? numSpeakers = null,
+        CancellationToken cancellationToken = default);
+
+    Task<TranslateResponse> TranslateAsync(
+        TranslateRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ClipSelectionResponse> SelectClipsAsync(
+        ClipSelectionRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<VibeTagResponse> TagVibeAsync(
+        VibeTagRequest request,
+        CancellationToken cancellationToken = default);
+}

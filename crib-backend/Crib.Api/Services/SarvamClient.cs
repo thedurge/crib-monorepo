@@ -1,0 +1,604 @@
+﻿using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Crib.Api.Models;
+using Microsoft.Extensions.Options;
+
+namespace Crib.Api.Services;
+
+public sealed class SarvamClient : ISarvamClient
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    private readonly HttpClient _http;
+    private readonly SarvamOptions _options;
+
+    public SarvamClient(HttpClient http, IOptions<SarvamOptions> options)
+    {
+        _http = http;
+        _options = options.Value;
+    }
+
+    public async Task<TranscribeResponse> TranscribeAsync(
+        Stream audioStream,
+        string fileName,
+        string contentType,
+        string? languageCode = null,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiKey();
+
+        using var form = new MultipartFormDataContent();
+        var fileContent = new StreamContent(audioStream);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(
+            string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+
+        form.Add(fileContent, "file", string.IsNullOrWhiteSpace(fileName) ? "audio.webm" : fileName);
+        form.Add(new StringContent(_options.SttModel), "model");
+        form.Add(new StringContent(string.IsNullOrWhiteSpace(languageCode) ? "unknown" : languageCode), "language_code");
+        form.Add(new StringContent("word"), "timestamp_granularity");
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/speech-to-text")
+        {
+            Content = form
+        };
+        req.Headers.Add("api-subscription-key", _options.ApiKey);
+
+        using var res = await _http.SendAsync(req, cancellationToken);
+        var body = await res.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!res.IsSuccessStatusCode)
+        {
+            throw new SarvamApiException((int)res.StatusCode, $"Sarvam STT failed ({(int)res.StatusCode}): {body}");
+        }
+
+        var raw = JsonSerializer.Deserialize<SarvamSttRawResponse>(body, JsonOptions)
+                  ?? throw new SarvamApiException(502, "Empty response from Sarvam STT.");
+
+        return new TranscribeResponse(
+            RequestId: raw.RequestId,
+            Transcript: raw.Transcript ?? string.Empty,
+            LanguageCode: raw.LanguageCode,
+            LanguageProbability: raw.LanguageProbability,
+            Words: raw.Words ?? []
+        );
+    }
+
+    public async Task<BatchTranscribeResponse> TranscribeBatchAsync(
+        Stream audioStream,
+        string fileName,
+        string contentType,
+        string? languageCode = null,
+        bool withDiarization = true,
+        int? numSpeakers = null,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiKey();
+
+        var safeFileName = SanitizeFileName(fileName);
+
+        // Step 1: Initiate batch job
+        var jobParams = new Dictionary<string, object?>
+        {
+            ["model"] = _options.SttModel,
+            ["mode"] = "transcribe",
+            ["language_code"] = string.IsNullOrWhiteSpace(languageCode) ? "unknown" : languageCode,
+            ["with_diarization"] = withDiarization
+        };
+        if (numSpeakers is > 0 and <= 20)
+        {
+            jobParams["num_speakers"] = numSpeakers.Value;
+        }
+
+        using var initReq = new HttpRequestMessage(HttpMethod.Post, "/speech-to-text/job/v1")
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { job_parameters = jobParams }, JsonOptions),
+                Encoding.UTF8,
+                "application/json")
+        };
+        initReq.Headers.Add("api-subscription-key", _options.ApiKey);
+
+        using var initRes = await _http.SendAsync(initReq, cancellationToken);
+        var initBody = await initRes.Content.ReadAsStringAsync(cancellationToken);
+        if (!initRes.IsSuccessStatusCode)
+        {
+            throw new SarvamApiException((int)initRes.StatusCode, $"Sarvam Batch Init failed ({(int)initRes.StatusCode}): {initBody}");
+        }
+
+        using var initDoc = JsonDocument.Parse(initBody);
+        var jobId = initDoc.RootElement.GetProperty("job_id").GetString()
+                    ?? throw new SarvamApiException(502, "Sarvam Batch Init did not return job_id.");
+
+        // Step 2: Request pre-signed upload URL
+        using var uploadUrlReq = new HttpRequestMessage(HttpMethod.Post, "/speech-to-text/job/v1/upload-files")
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { job_id = jobId, files = new[] { safeFileName } }, JsonOptions),
+                Encoding.UTF8,
+                "application/json")
+        };
+        uploadUrlReq.Headers.Add("api-subscription-key", _options.ApiKey);
+
+        using var uploadUrlRes = await _http.SendAsync(uploadUrlReq, cancellationToken);
+        var uploadUrlBody = await uploadUrlRes.Content.ReadAsStringAsync(cancellationToken);
+        if (!uploadUrlRes.IsSuccessStatusCode)
+        {
+            throw new SarvamApiException((int)uploadUrlRes.StatusCode, $"Sarvam Batch Upload URL failed: {uploadUrlBody}");
+        }
+
+        using var uploadUrlDoc = JsonDocument.Parse(uploadUrlBody);
+        var uploadUrl = uploadUrlDoc.RootElement
+            .GetProperty("upload_urls")
+            .GetProperty(safeFileName)
+            .GetProperty("file_url")
+            .GetString()
+            ?? throw new SarvamApiException(502, "Sarvam Batch Upload URL missing file_url.");
+
+        // Upload binary audio to pre-signed URL
+        using var uploadClient = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        using var putReq = new HttpRequestMessage(HttpMethod.Put, uploadUrl)
+        {
+            Content = new StreamContent(audioStream)
+        };
+        putReq.Content.Headers.ContentType = new MediaTypeHeaderValue(
+            string.IsNullOrWhiteSpace(contentType) ? "audio/mpeg" : contentType);
+        if (uploadUrl.Contains("blob.core.windows.net", StringComparison.OrdinalIgnoreCase))
+        {
+            putReq.Headers.Add("x-ms-blob-type", "BlockBlob");
+        }
+
+        using var putRes = await uploadClient.SendAsync(putReq, cancellationToken);
+        if (!putRes.IsSuccessStatusCode)
+        {
+            var putErr = await putRes.Content.ReadAsStringAsync(cancellationToken);
+            throw new SarvamApiException((int)putRes.StatusCode, $"Sarvam Batch File PUT failed: {putErr}");
+        }
+
+        // Step 3: Start job
+        using var startReq = new HttpRequestMessage(HttpMethod.Post, $"/speech-to-text/job/v1/{jobId}/start")
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json")
+        };
+        startReq.Headers.Add("api-subscription-key", _options.ApiKey);
+
+        using var startRes = await _http.SendAsync(startReq, cancellationToken);
+        var startBody = await startRes.Content.ReadAsStringAsync(cancellationToken);
+        if (!startRes.IsSuccessStatusCode)
+        {
+            throw new SarvamApiException((int)startRes.StatusCode, $"Sarvam Batch Start failed: {startBody}");
+        }
+
+        // Step 4: Poll status until Completed
+        string? outputFileName = null;
+        for (var attempt = 0; attempt < 90; attempt++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+
+            using var statusReq = new HttpRequestMessage(HttpMethod.Get, $"/speech-to-text/job/v1/{jobId}/status");
+            statusReq.Headers.Add("api-subscription-key", _options.ApiKey);
+
+            using var statusRes = await _http.SendAsync(statusReq, cancellationToken);
+            var statusBody = await statusRes.Content.ReadAsStringAsync(cancellationToken);
+            if (!statusRes.IsSuccessStatusCode)
+            {
+                throw new SarvamApiException((int)statusRes.StatusCode, $"Sarvam Batch Status failed: {statusBody}");
+            }
+
+            using var statusDoc = JsonDocument.Parse(statusBody);
+            var state = statusDoc.RootElement.TryGetProperty("job_state", out var stateEl)
+                ? stateEl.GetString()
+                : null;
+
+            if (string.Equals(state, "Completed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(state, "PartiallyCompleted", StringComparison.OrdinalIgnoreCase))
+            {
+                if (statusDoc.RootElement.TryGetProperty("job_details", out var detailsEl) &&
+                    detailsEl.ValueKind == JsonValueKind.Array &&
+                    detailsEl.GetArrayLength() > 0)
+                {
+                    var first = detailsEl[0];
+                    if (first.TryGetProperty("outputs", out var outputsEl) &&
+                        outputsEl.ValueKind == JsonValueKind.Array &&
+                        outputsEl.GetArrayLength() > 0 &&
+                        outputsEl[0].TryGetProperty("file_name", out var fnEl))
+                    {
+                        outputFileName = fnEl.GetString();
+                    }
+                }
+                outputFileName ??= $"{safeFileName}.json";
+                break;
+            }
+
+            if (string.Equals(state, "Failed", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new SarvamApiException(502, $"Sarvam Batch Job failed: {statusBody}");
+            }
+        }
+
+        if (outputFileName is null)
+        {
+            throw new SarvamApiException(504, $"Sarvam Batch Job {jobId} timed out.");
+        }
+
+        // Step 5: Get download URL & fetch JSON output
+        using var dlUrlReq = new HttpRequestMessage(HttpMethod.Post, "/speech-to-text/job/v1/download-files")
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { job_id = jobId, files = new[] { outputFileName } }, JsonOptions),
+                Encoding.UTF8,
+                "application/json")
+        };
+        dlUrlReq.Headers.Add("api-subscription-key", _options.ApiKey);
+
+        using var dlUrlRes = await _http.SendAsync(dlUrlReq, cancellationToken);
+        var dlUrlBody = await dlUrlRes.Content.ReadAsStringAsync(cancellationToken);
+        if (!dlUrlRes.IsSuccessStatusCode)
+        {
+            throw new SarvamApiException((int)dlUrlRes.StatusCode, $"Sarvam Batch Download URL failed: {dlUrlBody}");
+        }
+
+        using var dlUrlDoc = JsonDocument.Parse(dlUrlBody);
+        var downloadUrl = dlUrlDoc.RootElement
+            .GetProperty("download_urls")
+            .GetProperty(outputFileName)
+            .GetProperty("file_url")
+            .GetString()
+            ?? throw new SarvamApiException(502, "Sarvam Batch Download URL missing file_url.");
+
+        var outputJson = await uploadClient.GetStringAsync(downloadUrl, cancellationToken);
+        return ParseBatchOutput(jobId, outputJson);
+    }
+
+    private static BatchTranscribeResponse ParseBatchOutput(string jobId, string outputJson)
+    {
+        using var doc = JsonDocument.Parse(outputJson);
+        var root = doc.RootElement;
+
+        var transcript = root.TryGetProperty("transcript", out var trEl) ? trEl.GetString() ?? string.Empty : string.Empty;
+        var lang = root.TryGetProperty("language_code", out var langEl) ? langEl.GetString() : null;
+
+        var segments = new List<TranscriptSegment>();
+        if (root.TryGetProperty("diarized_transcript", out var diarEl) &&
+            diarEl.TryGetProperty("entries", out var entriesEl) &&
+            entriesEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var entry in entriesEl.EnumerateArray())
+            {
+                var speaker = entry.TryGetProperty("speaker_id", out var spEl) ? spEl.GetString() ?? "speaker_0" : "speaker_0";
+                var text = entry.TryGetProperty("transcript", out var txEl) ? txEl.GetString() ?? string.Empty : string.Empty;
+                var start = entry.TryGetProperty("start_time_seconds", out var stEl) ? stEl.GetDouble() : 0.0;
+                var end = entry.TryGetProperty("end_time_seconds", out var enEl) ? enEl.GetDouble() : start;
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    segments.Add(new TranscriptSegment(speaker, speaker, text, start, end));
+                }
+            }
+        }
+
+        var words = new List<WordTimestamp>();
+        if (root.TryGetProperty("words", out var wordsEl) && wordsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var w in wordsEl.EnumerateArray())
+            {
+                var text = w.TryGetProperty("text", out var tEl) ? tEl.GetString() ?? string.Empty : string.Empty;
+                var start = w.TryGetProperty("start", out var sEl) ? sEl.GetDouble() : 0.0;
+                var end = w.TryGetProperty("end", out var eEl) ? eEl.GetDouble() : start;
+                words.Add(new WordTimestamp(text, start, end));
+            }
+        }
+
+        return new BatchTranscribeResponse(jobId, transcript, lang, segments, words);
+    }
+
+    private static string SanitizeFileName(string fileName)
+    {
+        var ext = Path.GetExtension(fileName);
+        if (string.IsNullOrWhiteSpace(ext))
+        {
+            ext = ".mp3";
+        }
+        return $"audio_{Guid.NewGuid():N}{ext.ToLowerInvariant()}";
+    }
+
+    public async Task<TranslateResponse> TranslateAsync(
+        TranslateRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiKey();
+
+        var payload = new
+        {
+            input = request.Text,
+            source_language_code = string.IsNullOrWhiteSpace(request.SourceLanguageCode) ? "auto" : request.SourceLanguageCode,
+            target_language_code = request.TargetLanguageCode,
+            model = _options.TranslateModel,
+            mode = string.IsNullOrWhiteSpace(request.Mode) ? "modern-colloquial" : request.Mode,
+            numerals_format = "international"
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/translate")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json")
+        };
+        req.Headers.Add("api-subscription-key", _options.ApiKey);
+
+        using var res = await _http.SendAsync(req, cancellationToken);
+        var body = await res.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!res.IsSuccessStatusCode)
+        {
+            throw new SarvamApiException((int)res.StatusCode, $"Sarvam Translate failed ({(int)res.StatusCode}): {body}");
+        }
+
+        var raw = JsonSerializer.Deserialize<SarvamTranslateRawResponse>(body, JsonOptions)
+                  ?? throw new SarvamApiException(502, "Empty response from Sarvam Translate.");
+
+        return new TranslateResponse(
+            RequestId: raw.RequestId,
+            TranslatedText: raw.TranslatedText ?? string.Empty,
+            SourceLanguageCode: raw.SourceLanguageCode ?? request.SourceLanguageCode,
+            TargetLanguageCode: request.TargetLanguageCode
+        );
+    }
+
+    public async Task<ClipSelectionResponse> SelectClipsAsync(
+        ClipSelectionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiKey();
+
+        var maxClips = Math.Clamp(request.MaxClips, 1, 5);
+
+        var systemPrompt = """
+            You are a background highlight editor for Crib, a private voice app for close friends and family.
+            Pick the best short audio clips from a live voice hangout transcript and candidate moment signals.
+            Rules:
+            - Never invent dialogue or speakers. Only use timestamps and speakerIds from the transcript.
+            - Signal meanings:
+              * "clip_that": a user tapped "Clip that!" RIGHT AFTER something funny or memorable happened — look at the 8 to 35 seconds LEADING UP TO that timestamp.
+              * "laughter_spike" / "volume_spike": high-energy reaction window.
+              * "overlap": multiple friends talking/laughing over each other.
+            - Snap start and end times cleanly to natural sentence/thought boundaries from the transcript segments.
+            - Return between 1 and maxClips clips (fewer than maxClips is totally fine if the conversation is short or has only 1 clear highlight).
+            - Include every speakerId who speaks between start and end.
+            - Be concise and decisive. Respond with STRICT JSON ONLY (no markdown, no explanation):
+              {"clips":[{"title":"short playful title","reason":"one-sentence reason","start":0.0,"end":0.0,"speakerIds":["id1"],"highlightType":"clip_that|laughter|overlap|moment","score":0.9}]}
+            """;
+
+        var userPayload = new
+        {
+            maxClips,
+            transcriptSegments = request.TranscriptSegments,
+            candidateMoments = request.CandidateMoments ?? []
+        };
+
+        var payload = new
+        {
+            model = _options.LlmModel,
+            temperature = 0.2,
+            max_tokens = 2048,
+            reasoning_effort = (string?)null,
+            messages = new object[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = JsonSerializer.Serialize(userPayload, JsonOptions) }
+            }
+        };
+
+        // Preserve explicit "reasoning_effort": null so sarvam-105b responds directly without burning reasoning tokens
+        var chatJsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload, chatJsonOptions), Encoding.UTF8, "application/json")
+        };
+        req.Headers.Add("api-subscription-key", _options.ApiKey);
+
+        using var res = await _http.SendAsync(req, cancellationToken);
+        var body = await res.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!res.IsSuccessStatusCode)
+        {
+            throw new SarvamApiException((int)res.StatusCode, $"Sarvam LLM failed ({(int)res.StatusCode}): {body}");
+        }
+
+        var raw = JsonSerializer.Deserialize<SarvamChatRawResponse>(body, JsonOptions);
+        var content = raw?.Choices?.FirstOrDefault()?.Message?.Content?.Trim();
+
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            throw new SarvamApiException(502, "Sarvam LLM returned an empty completion.");
+        }
+
+        var cleanedJson = StripCodeFences(content);
+        var parsed = JsonSerializer.Deserialize<ClipSelectionLlmEnvelope>(cleanedJson, JsonOptions);
+
+        var normalizedClips = (parsed?.Clips ?? [])
+            .Select(c => c with
+            {
+                SpeakerIds = c.SpeakerIds.Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            })
+            .ToList();
+
+        return new ClipSelectionResponse(
+            SessionId: request.SessionId,
+            Clips: normalizedClips
+        );
+    }
+
+    public async Task<VibeTagResponse> TagVibeAsync(
+        VibeTagRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiKey();
+
+        var payload = new
+        {
+            model = _options.PrismModel,
+            state = $"[{request.ContextType ?? "voice_note"}] {request.Transcript}",
+            questions = new Dictionary<string, object>
+            {
+                ["vibe"] = new
+                {
+                    type = "choice",
+                    instructions = "Pick the best vibe for this voice note or clip from close friends or family.",
+                    criteria = new Dictionary<string, string>
+                    {
+                        ["funny"] = "Jokes, teasing, or laughter",
+                        ["warm"] = "Affectionate, supportive, or heartfelt",
+                        ["plans"] = "Coordinating meetups, food, or trips",
+                        ["story"] = "Sharing an anecdote or life update",
+                        ["chaotic"] = "High-energy banter, drama, or gossip",
+                        ["nostalgic"] = "Reminiscing about past memories",
+                        ["chill"] = "Casual everyday check-in"
+                    }
+                },
+                ["topic"] = new
+                {
+                    type = "choice",
+                    instructions = "Pick the main topic of this voice note or clip.",
+                    criteria = new Dictionary<string, string>
+                    {
+                        ["plans"] = "Hangouts, dinner, or scheduling",
+                        ["gossip"] = "Friend drama, teasing, or banter",
+                        ["family"] = "Family updates or check-ins",
+                        ["trip"] = "Travel, trips, or outings",
+                        ["celebration"] = "Birthdays, parties, or milestones",
+                        ["everyday"] = "General daily life chat"
+                    }
+                },
+                ["energy"] = new
+                {
+                    type = "score",
+                    instructions = "Rate the conversational energy and excitement.",
+                    criteria = new[] { "very_low", "low", "medium", "high", "very_high" }
+                },
+                ["highlight_worthy"] = new
+                {
+                    type = "noul",
+                    instructions = "Is this moment memorable or funny enough to resurface in a highlights feed?"
+                }
+            }
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/v2/systemone")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json")
+        };
+        req.Headers.Add("api-subscription-key", _options.ApiKey);
+
+        using var res = await _http.SendAsync(req, cancellationToken);
+        var body = await res.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!res.IsSuccessStatusCode)
+        {
+            throw new SarvamApiException((int)res.StatusCode, $"Sarvam Prism failed ({(int)res.StatusCode}): {body}");
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        var root = doc.RootElement;
+        var answers = root.GetProperty("answers");
+
+        var vibeEl = answers.GetProperty("vibe");
+        var vibe = vibeEl.GetProperty("choice").GetString() ?? "chill";
+        var vibeConfidence = vibeEl.TryGetProperty("confidence", out var vc) ? Math.Round(vc.GetDouble(), 3) : 0.0;
+
+        var topic = answers.GetProperty("topic").GetProperty("choice").GetString() ?? "everyday";
+
+        // Prism score is on 0..4 for 5 criteria -> normalize to 0..1
+        var rawEnergy = answers.GetProperty("energy").GetProperty("score").GetDouble();
+        var energyScore = Math.Round(Math.Clamp(rawEnergy / 4.0, 0.0, 1.0), 3);
+
+        var highlightWorthy = Math.Round(
+            Math.Clamp(answers.GetProperty("highlight_worthy").GetProperty("noul").GetDouble(), 0.0, 1.0),
+            3);
+
+        return new VibeTagResponse(
+            Model: root.TryGetProperty("model", out var m) ? m.GetString() ?? _options.PrismModel : _options.PrismModel,
+            Vibe: vibe,
+            VibeConfidence: vibeConfidence,
+            Topic: topic,
+            EnergyScore: energyScore,
+            HighlightWorthy: highlightWorthy
+        );
+    }
+
+    private void EnsureApiKey()
+    {
+        if (string.IsNullOrWhiteSpace(_options.ApiKey))
+        {
+            throw new InvalidOperationException(
+                "SARVAM_API_KEY is not configured. Paste your key in the repo root .env file.");
+        }
+    }
+
+    private static string StripCodeFences(string content)
+    {
+        var trimmed = content.Trim();
+        if (!trimmed.StartsWith("```", StringComparison.Ordinal))
+        {
+            return trimmed;
+        }
+
+        var firstNewLine = trimmed.IndexOf('\n');
+        if (firstNewLine >= 0)
+        {
+            trimmed = trimmed[(firstNewLine + 1)..];
+        }
+
+        var lastFence = trimmed.LastIndexOf("```", StringComparison.Ordinal);
+        if (lastFence >= 0)
+        {
+            trimmed = trimmed[..lastFence];
+        }
+
+        return trimmed.Trim();
+    }
+
+    private sealed class SarvamSttRawResponse
+    {
+        [JsonPropertyName("request_id")] public string? RequestId { get; set; }
+        [JsonPropertyName("transcript")] public string? Transcript { get; set; }
+        [JsonPropertyName("language_code")] public string? LanguageCode { get; set; }
+        [JsonPropertyName("language_probability")] public double? LanguageProbability { get; set; }
+        [JsonPropertyName("words")] public List<WordTimestamp>? Words { get; set; }
+    }
+
+    private sealed class SarvamTranslateRawResponse
+    {
+        [JsonPropertyName("request_id")] public string? RequestId { get; set; }
+        [JsonPropertyName("translated_text")] public string? TranslatedText { get; set; }
+        [JsonPropertyName("source_language_code")] public string? SourceLanguageCode { get; set; }
+    }
+
+    private sealed class SarvamChatRawResponse
+    {
+        [JsonPropertyName("choices")] public List<Choice>? Choices { get; set; }
+
+        public sealed class Choice
+        {
+            [JsonPropertyName("message")] public Message? Message { get; set; }
+        }
+
+        public sealed class Message
+        {
+            [JsonPropertyName("content")] public string? Content { get; set; }
+        }
+    }
+
+    private sealed class ClipSelectionLlmEnvelope
+    {
+        [JsonPropertyName("clips")] public List<SelectedClip>? Clips { get; set; }
+    }
+}
+
+public sealed class SarvamApiException(int statusCode, string message) : Exception(message)
+{
+    public int StatusCode { get; } = statusCode;
+}
