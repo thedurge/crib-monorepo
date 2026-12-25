@@ -14,5 +14,5 @@ A voice-first social app for your actual circle: family, friends and others scat
 - Everyone already use voice notes and calls for communication, it is candid and captures the little details. The laugh, the joy in someone's voice and every other emotion.
 
 ## Considerations
-- Prioritise human-to-human interactions. Agents are never becomes the middleman.
+- Prioritise human-to-human interactions. Agents never become the middleman.
 - AI is the infra, not the product. AI features will be non-obtrusive and work in the background.
