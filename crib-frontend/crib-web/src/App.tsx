@@ -1,39 +1,74 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import type { Session } from '@supabase/supabase-js'
-import { supabase } from './lib/supabase'
+import { Shell } from './components/Shell'
+import { errorMessage } from './lib/api'
+import { clearLive, leave, startLive, useStore } from './lib/store'
+import { supabase, supabaseConfigured } from './lib/supabase'
+import CallPage from './pages/CallPage'
+import MemoriesPage from './pages/MemoriesPage'
 import RoomPage from './pages/RoomPage'
 import RoomsPage from './pages/RoomsPage'
 import SignInPage from './pages/SignInPage'
+import YouPage from './pages/YouPage'
 
 export default function App() {
-    const [session, setSession] = useState<Session | null>(null)
-    const [loading, setLoading] = useState(true)
+    const { ready } = useStore()
+    const [userId, setUserId] = useState<string | null>(null)
+    const [checking, setChecking] = useState(true)
+    const [error, setError] = useState<string | null>(null)
+    const [attempt, setAttempt] = useState(0)
 
     useEffect(() => {
+        if (!supabaseConfigured) {
+            setChecking(false)
+            return
+        }
+
         // Is someone already signed in from an earlier visit?
-        void supabase.auth.getSession().then(({ data }) => {
-            setSession(data.session)
-            setLoading(false)
-        })
+        void supabase.auth
+            .getSession()
+            .then(({ data }) => setUserId(data.session?.user.id ?? null))
+            .finally(() => setChecking(false))
 
         // Keep listening: this fires on sign-in, sign-out and token refresh.
-        const { data } = supabase.auth.onAuthStateChange((_event, newSession) => {
-            setSession(newSession)
+        const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+            setUserId(session?.user.id ?? null)
+            if (!session) clearLive()
         })
-
         return () => data.subscription.unsubscribe()
     }, [])
 
-    if (loading) return <p className="page muted">Loading…</p>
-    if (!session) return <SignInPage />
+    useEffect(() => {
+        if (!userId || ready) return
+        setError(null)
+        startLive().catch((err: unknown) => setError(errorMessage(err)))
+    }, [userId, ready, attempt])
+
+    if (!ready) {
+        if (checking) return <p className="splash">Opening Crib</p>
+        if (!userId) return <SignInPage />
+        if (!error) return <p className="splash">Finding your people</p>
+        return (
+            <div className="splash" role="alert">
+                <p>We couldn't load your rooms. {error}</p>
+                <button type="button" className="button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+                <button type="button" className="text-button" onClick={() => void leave()}>Sign out</button>
+            </div>
+        )
+    }
 
     return (
         <BrowserRouter>
             <Routes>
-                <Route path="/" element={<RoomsPage />} />
-                <Route path="/rooms/:roomId" element={<RoomPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route element={<Shell />}>
+                    <Route path="/" element={<MemoriesPage />} />
+                    <Route path="/rooms" element={<RoomsPage />}>
+                        <Route path=":roomId" element={<RoomPage />} />
+                    </Route>
+                    <Route path="/rooms/:roomId/call" element={<CallPage />} />
+                    <Route path="/you" element={<YouPage />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                </Route>
             </Routes>
         </BrowserRouter>
     )

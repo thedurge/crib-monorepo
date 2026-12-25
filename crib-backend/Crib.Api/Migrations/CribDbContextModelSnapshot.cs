@@ -106,6 +106,87 @@ namespace Crib.Api.Migrations
                     b.ToTable("RoomMembers", "crib");
                 });
 
+            modelBuilder.Entity("Crib.Api.Data.VoiceNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AsSpoken")
+                        .HasColumnType("text")
+                        .HasColumnName("as_spoken");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("AudioPath")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("audio_path");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<float>("DurationSec")
+                        .HasColumnType("real")
+                        .HasColumnName("duration_sec");
+
+                    b.Property<string>("LanguageCode")
+                        .HasColumnType("text")
+                        .HasColumnName("language_code");
+
+                    b.PrimitiveCollection<float[]>("Peaks")
+                        .IsRequired()
+                        .HasColumnType("real[]")
+                        .HasColumnName("peaks");
+
+                    b.Property<Guid?>("ReplyToId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reply_to_id");
+
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("room_id");
+
+                    b.Property<Guid>("SenderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sender_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Transcript")
+                        .HasColumnType("text")
+                        .HasColumnName("transcript");
+
+                    b.Property<string>("Translations")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("translations");
+
+                    b.HasKey("Id")
+                        .HasName("voice_notes_pkey");
+
+                    b.HasIndex("AudioPath")
+                        .IsUnique()
+                        .HasDatabaseName("voice_notes_audio_path_key");
+
+                    b.HasIndex("ReplyToId")
+                        .HasDatabaseName("voice_notes_reply_to");
+
+                    b.HasIndex("SenderId")
+                        .HasDatabaseName("voice_notes_sender");
+
+                    b.HasIndex("RoomId", "CreatedAt")
+                        .HasDatabaseName("voice_notes_room_created");
+
+                    b.ToTable("voice_notes", "crib");
+                });
+
             modelBuilder.Entity("Crib.Api.Data.Invite", b =>
                 {
                     b.HasOne("Crib.Api.Data.Room", "Room")
@@ -134,6 +215,35 @@ namespace Crib.Api.Migrations
                     b.Navigation("Room");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.VoiceNote", b =>
+                {
+                    b.HasOne("Crib.Api.Data.VoiceNote", "ReplyTo")
+                        .WithMany()
+                        .HasForeignKey("ReplyToId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("voice_notes_reply_to_id_fkey");
+
+                    b.HasOne("Crib.Api.Data.Room", "Room")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("voice_notes_room_id_fkey");
+
+                    b.HasOne("Crib.Api.Data.Profile", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("voice_notes_sender_id_fkey");
+
+                    b.Navigation("ReplyTo");
+
+                    b.Navigation("Room");
+
+                    b.Navigation("Sender");
                 });
 
             modelBuilder.Entity("Crib.Api.Data.Room", b =>

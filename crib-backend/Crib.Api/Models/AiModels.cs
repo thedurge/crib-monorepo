@@ -28,7 +28,8 @@ public sealed record TranslateRequest(
     string Text,
     string? SourceLanguageCode,
     string TargetLanguageCode,
-    string? Mode = "modern-colloquial"
+    string? Mode = "modern-colloquial",
+    string? OutputScript = null // "roman" writes the translation in English letters.
 );
 
 public sealed record TranslateResponse(

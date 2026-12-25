@@ -1,4 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace Crib.Api.Data;
 
@@ -11,6 +13,7 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
     public DbSet<Room> Rooms => Set<Room>();
     public DbSet<RoomMember> RoomMembers => Set<RoomMember>();
     public DbSet<Invite> Invites => Set<Invite>();
+    public DbSet<VoiceNote> VoiceNotes => Set<VoiceNote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -40,6 +43,46 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
             entity.HasKey(i => i.Code);
             entity.Property(i => i.Code).HasMaxLength(12);
             entity.HasOne(i => i.Room).WithMany().HasForeignKey(i => i.RoomId);
+        });
+
+        // This table was first made with plain SQL, so its names are spelled out here.
+        modelBuilder.Entity<VoiceNote>(entity =>
+        {
+            entity.ToTable("voice_notes");
+            entity.HasKey(n => n.Id).HasName("voice_notes_pkey");
+            entity.Property(n => n.Id).HasColumnName("id").ValueGeneratedNever();
+            entity.Property(n => n.RoomId).HasColumnName("room_id");
+            entity.Property(n => n.SenderId).HasColumnName("sender_id");
+            entity.Property(n => n.AudioPath).HasColumnName("audio_path");
+            entity.Property(n => n.DurationSec).HasColumnName("duration_sec");
+            entity.Property(n => n.Peaks).HasColumnName("peaks");
+            entity.Property(n => n.ReplyToId).HasColumnName("reply_to_id");
+            entity.Property(n => n.CreatedAt).HasColumnName("created_at");
+            entity.Property(n => n.Status).HasColumnName("status");
+            entity.Property(n => n.Attempts).HasColumnName("attempts");
+            entity.Property(n => n.LanguageCode).HasColumnName("language_code");
+            entity.Property(n => n.Transcript).HasColumnName("transcript");
+            entity.Property(n => n.AsSpoken).HasColumnName("as_spoken");
+            entity.Property(n => n.Translations).HasColumnName("translations").HasColumnType("jsonb")
+                .HasConversion(
+                    value => JsonSerializer.Serialize(value, JsonSerializerOptions.Default),
+                    json => JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonSerializerOptions.Default) ?? new(),
+                    new ValueComparer<Dictionary<string, string>>(
+                        (a, b) => a!.Count == b!.Count && !a.Except(b).Any(),
+                        value => value.Count,
+                        value => new Dictionary<string, string>(value)));
+
+            entity.HasIndex(n => n.AudioPath).IsUnique().HasDatabaseName("voice_notes_audio_path_key");
+            entity.HasIndex(n => new { n.RoomId, n.CreatedAt }).HasDatabaseName("voice_notes_room_created");
+            entity.HasIndex(n => n.SenderId).HasDatabaseName("voice_notes_sender");
+            entity.HasIndex(n => n.ReplyToId).HasDatabaseName("voice_notes_reply_to");
+
+            entity.HasOne(n => n.Room).WithMany().HasForeignKey(n => n.RoomId)
+                .HasConstraintName("voice_notes_room_id_fkey").OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(n => n.Sender).WithMany().HasForeignKey(n => n.SenderId)
+                .HasConstraintName("voice_notes_sender_id_fkey").OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(n => n.ReplyTo).WithMany().HasForeignKey(n => n.ReplyToId)
+                .HasConstraintName("voice_notes_reply_to_id_fkey").OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

@@ -1,0 +1,167 @@
+using Crib.Api.Data;
+using Crib.Api.Models;
+using Crib.Api.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Supabase.AspNetCore.Authentication;
+
+namespace Crib.Api.Controllers;
+
+// Sending a note takes three steps, so the audio itself never passes through this server:
+//   1. POST /api/rooms/{roomId}/notes   answers with a one-time upload token
+//   2. the browser uploads the audio straight to Supabase
+//   3. POST /api/notes/{id}/complete    makes the note visible and queues its transcript
+[ApiController]
+[Authorize]
+[Route("api")]
+public class NotesController(CribDbContext db, SupabaseStorage storage, TranscriptQueue queue) : ControllerBase
+{
+    private const int MaxDurationSec = 610;
+    private const int MaxPeaks = 100;
+    private static readonly TimeSpan LinkLifetime = TimeSpan.FromHours(1);
+
+    // The languages Sarvam's translation model can write.
+    private static readonly HashSet<string> Languages =
+        ["en-IN", "hi-IN", "kn-IN", "ta-IN", "te-IN", "ml-IN", "mr-IN", "bn-IN", "gu-IN", "pa-IN", "od-IN"];
+
+    // GET /api/notes: the newest notes across all my rooms, oldest first, with private links to the audio.
+    [HttpGet("notes")]
+    public async Task<List<VoiceNoteDto>> GetMyNotes(CancellationToken ct)
+    {
+        var notes = await MyNotes()
+            .AsNoTracking()
+            .Where(n => n.Status != VoiceNoteStatus.Uploading)
+            .OrderByDescending(n => n.CreatedAt)
+            .Take(200)
+            .ToListAsync(ct);
+        notes.Reverse();
+
+        var links = await storage.CreateLinksAsync([.. notes.Select(n => n.AudioPath)], LinkLifetime, ct);
+        return [.. notes.Select(n => ToDto(n, links))];
+    }
+
+    // POST /api/rooms/{roomId}/notes: start sending a note.
+    [HttpPost("rooms/{roomId:guid}/notes")]
+    [EnableRateLimiting("notes")]
+    public async Task<ActionResult<NoteUploadDto>> Start(Guid roomId, StartNoteRequest request, CancellationToken ct)
+    {
+        var userId = User.GetSupabaseUserId();
+        if (!await db.RoomMembers.AnyAsync(m => m.RoomId == roomId && m.UserId == userId, ct))
+        {
+            return NotFound(new { message = "Room not found." });
+        }
+
+        var extension = VoiceNoteAudio.ExtensionOf(request.ContentType);
+        if (extension is null)
+        {
+            return BadRequest(new { message = "That type of recording is not supported." });
+        }
+        if (request.DurationSec is not (> 0 and <= MaxDurationSec))
+        {
+            return BadRequest(new { message = "Voice notes can be up to 10 minutes long." });
+        }
+        if (request.Peaks.Length is 0 or > MaxPeaks || request.Peaks.Any(peak => peak is not (>= 0 and <= 1)))
+        {
+            return BadRequest(new { message = "The waveform is not valid." });
+        }
+        if (request.ReplyToId is not null &&
+            !await db.VoiceNotes.AnyAsync(
+                n => n.Id == request.ReplyToId && n.RoomId == roomId && n.Status != VoiceNoteStatus.Uploading, ct))
+        {
+            return BadRequest(new { message = "The voice note you are replying to is not in this room." });
+        }
+
+        var id = Guid.NewGuid();
+        var note = new VoiceNote
+        {
+            Id = id,
+            RoomId = roomId,
+            SenderId = userId,
+            AudioPath = $"{roomId}/{id}.{extension}",
+            DurationSec = request.DurationSec,
+            Peaks = request.Peaks,
+            ReplyToId = request.ReplyToId,
+        };
+        var token = await storage.CreateUploadTokenAsync(note.AudioPath, ct);
+
+        db.VoiceNotes.Add(note);
+        await db.SaveChangesAsync(ct);
+        return new NoteUploadDto(note.Id, note.AudioPath, token);
+    }
+
+    // POST /api/notes/{id}/complete: the audio is uploaded. Safe to call twice.
+    [HttpPost("notes/{id:guid}/complete")]
+    public async Task<ActionResult<VoiceNoteDto>> Complete(Guid id, CancellationToken ct)
+    {
+        var userId = User.GetSupabaseUserId();
+        var note = await MyNotes().SingleOrDefaultAsync(n => n.Id == id && n.SenderId == userId, ct);
+        if (note is null) return NotFound(new { message = "Voice note not found." });
+
+        if (note.Status == VoiceNoteStatus.Uploading)
+        {
+            if (!await storage.ExistsAsync(note.AudioPath, ct))
+            {
+                return Conflict(new { message = "The recording has not finished uploading." });
+            }
+            note.Status = VoiceNoteStatus.Pending;
+            note.CreatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);
+            queue.Wake();
+        }
+
+        var links = await storage.CreateLinksAsync([note.AudioPath], LinkLifetime, ct);
+        return ToDto(note, links);
+    }
+
+    // POST /api/notes/{id}/translations/{language}: translated once, then remembered.
+    // "ta-IN" is Tamil in its own script. "ta-Latn-IN" is Tamil in English letters.
+    [HttpPost("notes/{id:guid}/translations/{language}")]
+    [EnableRateLimiting("notes")]
+    public async Task<ActionResult<NoteTranslationDto>> Translate(
+        Guid id, string language, [FromServices] ISarvamClient sarvam, CancellationToken ct)
+    {
+        var inEnglishLetters = language.Contains("-Latn-", StringComparison.Ordinal);
+        var target = language.Replace("-Latn-", "-");
+        if (!Languages.Contains(target) || (inEnglishLetters && target == "en-IN"))
+            return BadRequest(new { message = "Choose a language." });
+
+        var note = await MyNotes().SingleOrDefaultAsync(n => n.Id == id, ct);
+        if (note is null) return NotFound(new { message = "Voice note not found." });
+        if (string.IsNullOrWhiteSpace(note.Transcript))
+        {
+            return Conflict(new { message = "This voice note has no transcript yet." });
+        }
+
+        // Already in that language, so there is nothing to translate.
+        if (note.LanguageCode == target)
+            return new NoteTranslationDto(inEnglishLetters ? note.AsSpoken ?? note.Transcript : note.Transcript);
+        if (note.Translations.TryGetValue(language, out var saved)) return new NoteTranslationDto(saved);
+
+        var parts = new List<string>();
+        foreach (var part in SarvamText.Split(note.Transcript))
+        {
+            var result = await sarvam.TranslateAsync(
+                new TranslateRequest(part, note.LanguageCode, target, OutputScript: inEnglishLetters ? "roman" : null), ct);
+            parts.Add(result.TranslatedText);
+        }
+        var text = string.Join(' ', parts);
+
+        note.Translations = new Dictionary<string, string>(note.Translations) { [language] = text };
+        await db.SaveChangesAsync(ct);
+        return new NoteTranslationDto(text);
+    }
+
+    // Only ever start from here: it leaves out rooms the caller is not in.
+    private IQueryable<VoiceNote> MyNotes()
+    {
+        var userId = User.GetSupabaseUserId();
+        return db.VoiceNotes.Where(n => n.Room.Members.Any(m => m.UserId == userId));
+    }
+
+    private static VoiceNoteDto ToDto(VoiceNote note, Dictionary<string, string> links) => new(
+        note.Id, note.RoomId, note.SenderId, note.CreatedAt, note.DurationSec, note.Peaks,
+        links.GetValueOrDefault(note.AudioPath), note.ReplyToId, note.Status,
+        note.LanguageCode, note.AsSpoken, note.Translations);
+}

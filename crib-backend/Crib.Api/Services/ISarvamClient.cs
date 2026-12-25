@@ -24,6 +24,12 @@ public interface ISarvamClient
         TranslateRequest request,
         CancellationToken cancellationToken = default);
 
+    // The same words in English letters: "நான் வரேன்" becomes "naan varen".
+    Task<string> RomanizeAsync(
+        string text,
+        string? languageCode,
+        CancellationToken cancellationToken = default);
+
     Task<ClipSelectionResponse> SelectClipsAsync(
         ClipSelectionRequest request,
         CancellationToken cancellationToken = default);
