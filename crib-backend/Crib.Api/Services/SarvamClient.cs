@@ -1,9 +1,8 @@
-using System.Net.Http.Headers;
+﻿using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Crib.Api.Models;
-using Crib.Api.Options;
 using Microsoft.Extensions.Options;
 
 namespace Crib.Api.Services;
@@ -439,30 +438,58 @@ public sealed class SarvamClient : ISarvamClient
     {
         EnsureApiKey();
 
-        var systemPrompt = """
-            You tag short voice notes and audio clips for Crib, a private voice app for close friends and family.
-            Respond with STRICT JSON ONLY (no markdown, no explanation):
-            {"vibe":"funny|warm|plans|story|chaotic|nostalgic|chill","topics":["1-2 short tags"],"energyScore":0.75,"hook":"short 4-8 word teaser without inventing facts"}
-            """;
-
         var payload = new
         {
-            model = _options.LlmModel,
-            temperature = 0.2,
-            max_tokens = 256,
-            reasoning_effort = (string?)null,
-            messages = new object[]
+            model = _options.PrismModel,
+            state = $"[{request.ContextType ?? "voice_note"}] {request.Transcript}",
+            questions = new Dictionary<string, object>
             {
-                new { role = "system", content = systemPrompt },
-                new { role = "user", content = $"Type: {request.ContextType ?? "voice_note"}\nTranscript: {request.Transcript}" }
+                ["vibe"] = new
+                {
+                    type = "choice",
+                    instructions = "Pick the best vibe for this voice note or clip from close friends or family.",
+                    criteria = new Dictionary<string, string>
+                    {
+                        ["funny"] = "Jokes, teasing, or laughter",
+                        ["warm"] = "Affectionate, supportive, or heartfelt",
+                        ["plans"] = "Coordinating meetups, food, or trips",
+                        ["story"] = "Sharing an anecdote or life update",
+                        ["chaotic"] = "High-energy banter, drama, or gossip",
+                        ["nostalgic"] = "Reminiscing about past memories",
+                        ["chill"] = "Casual everyday check-in"
+                    }
+                },
+                ["topic"] = new
+                {
+                    type = "choice",
+                    instructions = "Pick the main topic of this voice note or clip.",
+                    criteria = new Dictionary<string, string>
+                    {
+                        ["plans"] = "Hangouts, dinner, or scheduling",
+                        ["gossip"] = "Friend drama, teasing, or banter",
+                        ["family"] = "Family updates or check-ins",
+                        ["trip"] = "Travel, trips, or outings",
+                        ["celebration"] = "Birthdays, parties, or milestones",
+                        ["everyday"] = "General daily life chat"
+                    }
+                },
+                ["energy"] = new
+                {
+                    type = "score",
+                    instructions = "Rate the conversational energy and excitement.",
+                    criteria = new[] { "very_low", "low", "medium", "high", "very_high" }
+                },
+                ["highlight_worthy"] = new
+                {
+                    type = "noul",
+                    instructions = "Is this moment memorable or funny enough to resurface in a highlights feed?"
+                }
             }
         };
 
-        var chatJsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-
-        using var req = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/v2/systemone")
         {
-            Content = new StringContent(JsonSerializer.Serialize(payload, chatJsonOptions), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json")
         };
         req.Headers.Add("api-subscription-key", _options.ApiKey);
 
@@ -471,26 +498,35 @@ public sealed class SarvamClient : ISarvamClient
 
         if (!res.IsSuccessStatusCode)
         {
-            throw new SarvamApiException((int)res.StatusCode, $"Sarvam Vibe Tag failed ({(int)res.StatusCode}): {body}");
+            throw new SarvamApiException((int)res.StatusCode, $"Sarvam Prism failed ({(int)res.StatusCode}): {body}");
         }
 
-        var raw = JsonSerializer.Deserialize<SarvamChatRawResponse>(body, JsonOptions);
-        var content = raw?.Choices?.FirstOrDefault()?.Message?.Content?.Trim();
+        using var doc = JsonDocument.Parse(body);
+        var root = doc.RootElement;
+        var answers = root.GetProperty("answers");
 
-        if (string.IsNullOrWhiteSpace(content))
-        {
-            throw new SarvamApiException(502, "Sarvam LLM returned an empty vibe tag.");
-        }
+        var vibeEl = answers.GetProperty("vibe");
+        var vibe = vibeEl.GetProperty("choice").GetString() ?? "chill";
+        var vibeConfidence = vibeEl.TryGetProperty("confidence", out var vc) ? Math.Round(vc.GetDouble(), 3) : 0.0;
 
-        var cleanedJson = StripCodeFences(content);
-        var parsed = JsonSerializer.Deserialize<VibeTagResponse>(cleanedJson, JsonOptions)
-                     ?? throw new SarvamApiException(502, "Could not parse vibe tag response.");
+        var topic = answers.GetProperty("topic").GetProperty("choice").GetString() ?? "everyday";
 
-        return parsed with
-        {
-            EnergyScore = Math.Clamp(parsed.EnergyScore, 0.0, 1.0),
-            Topics = parsed.Topics ?? []
-        };
+        // Prism score is on 0..4 for 5 criteria -> normalize to 0..1
+        var rawEnergy = answers.GetProperty("energy").GetProperty("score").GetDouble();
+        var energyScore = Math.Round(Math.Clamp(rawEnergy / 4.0, 0.0, 1.0), 3);
+
+        var highlightWorthy = Math.Round(
+            Math.Clamp(answers.GetProperty("highlight_worthy").GetProperty("noul").GetDouble(), 0.0, 1.0),
+            3);
+
+        return new VibeTagResponse(
+            Model: root.TryGetProperty("model", out var m) ? m.GetString() ?? _options.PrismModel : _options.PrismModel,
+            Vibe: vibe,
+            VibeConfidence: vibeConfidence,
+            Topic: topic,
+            EnergyScore: energyScore,
+            HighlightWorthy: highlightWorthy
+        );
     }
 
     private void EnsureApiKey()

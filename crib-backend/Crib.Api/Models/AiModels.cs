@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace Crib.Api.Models;
 
@@ -92,10 +92,12 @@ public sealed record VibeTagRequest(
 );
 
 public sealed record VibeTagResponse(
-    [property: JsonPropertyName("vibe")] string Vibe,
-    [property: JsonPropertyName("topics")] IReadOnlyList<string> Topics,
-    [property: JsonPropertyName("energyScore")] double EnergyScore,
-    [property: JsonPropertyName("hook")] string Hook
+    string Model,
+    string Vibe,
+    double VibeConfidence,
+    string Topic,
+    double EnergyScore,
+    double HighlightWorthy
 );
 
 public sealed record FeedCandidateItem(

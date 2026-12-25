@@ -1,0 +1,28 @@
+# Secrets & local env
+.env
+.env.local
+.env.*.local
+appsettings.Development.json
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Node / React
+node_modules/
+dist/
+.vite/
+
+# OS & Editors
+.DS_Store
+.idea/
+.vscode/
+
+# Test audio files
+*.mp3
+*.wav
+*.m4a
+test-audio/

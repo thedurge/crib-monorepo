@@ -1,4 +1,4 @@
-namespace Crib.Api.Options;
+﻿namespace Crib.Api.Models;
 
 public sealed class SarvamOptions
 {
@@ -9,4 +9,5 @@ public sealed class SarvamOptions
     public string SttModel { get; set; } = "saaras:v4";
     public string TranslateModel { get; set; } = "mayura:v1";
     public string LlmModel { get; set; } = "sarvam-105b";
+    public string PrismModel { get; set; } = "sarvam-prism";
 }
