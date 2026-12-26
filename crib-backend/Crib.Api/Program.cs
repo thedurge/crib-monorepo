@@ -44,7 +44,7 @@ builder.Services.AddAuthorization();
 
 // CORS: the React app runs on a different address, so the browser needs permission to call this API.
 var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>()
-    ?? ["http://localhost:5173"];
+    ?? ["http://localhost:5173", "http://localhost:3000"];
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
         policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
