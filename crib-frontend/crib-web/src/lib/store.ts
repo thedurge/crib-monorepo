@@ -5,7 +5,7 @@ import { api, errorMessage } from './api'
 import { defaultBubble } from './bubbles'
 import { AS_SPOKEN, inEnglishLetters, withoutScript } from './languages'
 import { supabase } from './supabase'
-import { deleteCallClip, fetchCallClips } from './callClips'
+import { deleteCallClip, fetchCallClips, translateClipSegment } from './callClips'
 import { downloadAudio, fetchNotes, translateNote, uploadNote } from './voiceNotes'
 import type { NewNote } from './voiceNotes'
 import type { BubbleStyle, Invite, Member, Memory, Person, Profile, Room, RoomDetail, RoomSummary, VoiceNote } from '../types'
@@ -328,7 +328,10 @@ async function prepare(note: VoiceNote): Promise<VoiceNote> {
         // Spoken in that language already, and we have it in English letters.
         if (note.languageCode && lang === inEnglishLetters(note.languageCode)) return note.translations
         try {
-            return { ...note.translations, [lang]: await translateNote(note.id, lang) }
+            const text = note.clipId
+                ? await translateClipSegment(note.clipId, note.id, lang)
+                : await translateNote(note.id, lang)
+            return { ...note.translations, [lang]: text }
         } catch {
             // Still worth hearing. The player says there is no translation.
             return note.translations
@@ -347,6 +350,13 @@ export async function play(nowPlaying: NowPlaying) {
             const played = ready.get(note.id)
             return played ? { ...note, audioUrl: played.audioUrl, translations: played.translations } : note
         }),
+        memories: state.memories.map((memory) => ({
+            ...memory,
+            segments: memory.segments.map((seg) => {
+                const played = ready.get(seg.id)
+                return played ? { ...seg, audioUrl: played.audioUrl, translations: played.translations } : seg
+            }),
+        })),
         nowPlaying: { ...nowPlaying, segments },
     })
 }

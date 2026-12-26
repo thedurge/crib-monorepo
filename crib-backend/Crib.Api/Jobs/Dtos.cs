@@ -30,7 +30,8 @@ public record CompleteTrackRequest(float DurationSec, float[] Peaks, List<CallMa
 
 public record CallClipSegmentDto(
     Guid Id, Guid SenderId, string? AudioUrl, double StartSec, double EndSec,
-    float DurationSec, float[] Peaks, string? LanguageCode, string? AsSpoken);
+    float DurationSec, float[] Peaks, string? LanguageCode, string? AsSpoken,
+    Dictionary<string, string>? Translations = null);
 public record CallClipDto(
     Guid Id, Guid SessionId, Guid RoomId, string Title, string Reason, string Vibe,
     string HighlightType, double Score, double StartSec, double EndSec,

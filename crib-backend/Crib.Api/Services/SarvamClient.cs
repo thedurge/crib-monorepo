@@ -83,12 +83,18 @@ public sealed class SarvamClient : ISarvamClient
         var safeFileName = SanitizeFileName(fileName);
 
         // Step 1: Initiate batch job
+        // Sarvam's batch STT endpoint currently returns empty transcripts on saaras:v4; use saaras:v3 for batch jobs.
+        var batchModel = string.Equals(_options.SttModel, "saaras:v4", StringComparison.OrdinalIgnoreCase)
+            ? "saaras:v3"
+            : _options.SttModel;
+
         var jobParams = new Dictionary<string, object?>
         {
-            ["model"] = _options.SttModel,
+            ["model"] = batchModel,
             ["mode"] = "transcribe",
             ["language_code"] = string.IsNullOrWhiteSpace(languageCode) ? "unknown" : languageCode,
-            ["with_diarization"] = withDiarization
+            ["with_diarization"] = withDiarization,
+            ["with_timestamps"] = true
         };
         if (numSpeakers is > 0 and <= 20)
         {
@@ -140,14 +146,18 @@ public sealed class SarvamClient : ISarvamClient
             .GetString()
             ?? throw new SarvamApiException(502, "Sarvam Batch Upload URL missing file_url.");
 
-        // Upload binary audio to pre-signed URL
+        // Upload binary audio to pre-signed URL (buffer to bytes so Content-Length is sent cleanly to S3/Azure)
+        using var ms = new MemoryStream();
+        await audioStream.CopyToAsync(ms, cancellationToken);
+        var audioBytes = ms.ToArray();
+
         using var uploadClient = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         using var putReq = new HttpRequestMessage(HttpMethod.Put, uploadUrl)
         {
-            Content = new StreamContent(audioStream)
+            Content = new ByteArrayContent(audioBytes)
         };
-        putReq.Content.Headers.ContentType = new MediaTypeHeaderValue(
-            string.IsNullOrWhiteSpace(contentType) ? "audio/mpeg" : contentType);
+        var resolvedContentType = ResolveAudioContentType(contentType, safeFileName);
+        putReq.Content.Headers.ContentType = new MediaTypeHeaderValue(resolvedContentType);
         if (uploadUrl.Contains("blob.core.windows.net", StringComparison.OrdinalIgnoreCase))
         {
             putReq.Headers.Add("x-ms-blob-type", "BlockBlob");
@@ -174,11 +184,11 @@ public sealed class SarvamClient : ISarvamClient
             throw new SarvamApiException((int)startRes.StatusCode, $"Sarvam Batch Start failed: {startBody}");
         }
 
-        // Step 4: Poll status until Completed
+        // Step 4: Poll status until Completed (up to 10 minutes)
         string? outputFileName = null;
-        for (var attempt = 0; attempt < 90; attempt++)
+        for (var attempt = 0; attempt < 120; attempt++)
         {
-            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
 
             using var statusReq = new HttpRequestMessage(HttpMethod.Get, $"/speech-to-text/job/v1/{jobId}/status");
             statusReq.Headers.Add("api-subscription-key", _options.ApiKey);
@@ -295,6 +305,24 @@ public sealed class SarvamClient : ISarvamClient
         }
 
         return new BatchTranscribeResponse(jobId, transcript, lang, segments, words);
+    }
+
+    private static string ResolveAudioContentType(string? contentType, string fileName)
+    {
+        if (!string.IsNullOrWhiteSpace(contentType) &&
+            !string.Equals(contentType, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
+        {
+            return contentType;
+        }
+        return Path.GetExtension(fileName).ToLowerInvariant() switch
+        {
+            ".wav" => "audio/wav",
+            ".webm" => "audio/webm",
+            ".ogg" => "audio/ogg",
+            ".m4a" or ".mp4" => "audio/mp4",
+            ".flac" => "audio/flac",
+            _ => "audio/mpeg",
+        };
     }
 
     private static string SanitizeFileName(string fileName)

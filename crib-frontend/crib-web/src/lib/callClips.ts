@@ -52,6 +52,7 @@ type ApiClipSegment = {
     peaks: number[]
     languageCode: string | null
     asSpoken: string | null
+    translations?: Record<string, string> | null
 }
 
 type ApiClip = {
@@ -91,11 +92,17 @@ export async function fetchCallClips(): Promise<Memory[]> {
             audioLink: seg.audioUrl ?? undefined,
             startSec: seg.startSec,
             endSec: seg.endSec,
+            clipId: clip.id,
             status: 'done',
             languageCode: seg.languageCode,
             asSpoken: seg.asSpoken,
+            translations: seg.translations ?? undefined,
         })),
     }))
+}
+
+export async function translateClipSegment(clipId: string, segmentId: string, language: string): Promise<string> {
+    return (await api<{ text: string }>(`/api/clips/${clipId}/segments/${segmentId}/translations/${language}`, { method: 'POST' })).text
 }
 
 export async function deleteCallClip(clipId: string): Promise<void> {

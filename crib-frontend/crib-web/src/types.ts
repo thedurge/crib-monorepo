@@ -99,6 +99,8 @@ export type VoiceNote = {
     // Optional trim bounds (seconds) when playing a clip slice from a longer call track.
     startSec?: number
     endSec?: number
+    // Set when this segment belongs to a call clip rather than a standalone voice note.
+    clipId?: string
     // Where the transcript has got to. Only saved notes have this.
     status?: 'pending' | 'done' | 'failed'
     replyToId?: string

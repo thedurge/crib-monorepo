@@ -182,4 +182,5 @@ public record CallClipSegment(
     float DurationSec,
     float[] Peaks,
     string? LanguageCode,
-    string? AsSpoken);
+    string? AsSpoken,
+    Dictionary<string, string>? Translations = null);
