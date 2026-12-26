@@ -1,3 +1,4 @@
+import { Button } from '@progress/kendo-react-buttons'
 import { Link } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
@@ -42,7 +43,7 @@ function MemoryEntry({ memory }: { memory: Memory }) {
             </p>
             <div>
                 <h2>{memory.tagline}</h2>
-                <button
+                <Button
                     type="button"
                     className="memory-play"
                     aria-label={`Play "${memory.tagline}", ${clock(total)}`}
@@ -65,7 +66,7 @@ function MemoryEntry({ memory }: { memory: Memory }) {
                         ))}
                     </span>
                     <span className="memory-length">{clock(total)}</span>
-                </button>
+                </Button>
                 <p className="memory-who">
                     {nameList(speakers.map((person) => person.name))}
                     {room && <> in <Link to={`/rooms/${room.id}`}>{room.name}</Link></>}

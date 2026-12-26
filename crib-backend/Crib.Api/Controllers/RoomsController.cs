@@ -4,6 +4,7 @@ using Crib.Api.Models;
 using Crib.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Supabase.AspNetCore.Authentication;
 
@@ -12,7 +13,7 @@ namespace Crib.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/rooms")]
-public class RoomsController(CribDbContext db, ProfileService profiles) : ControllerBase
+public class RoomsController(CribDbContext db, ProfileService profiles, Pictures pictures) : ControllerBase
 {
     // GET /api/rooms: the rooms I belong to, newest first.
     [HttpGet]
@@ -49,26 +50,69 @@ public class RoomsController(CribDbContext db, ProfileService profiles) : Contro
 
     // GET /api/rooms/{id}: one room and its members. Only members can see it.
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<RoomDetailDto>> GetRoom(Guid id)
+    public async Task<ActionResult<RoomDetailDto>> GetRoom(Guid id, CancellationToken ct)
     {
         var userId = User.GetSupabaseUserId();
 
         var room = await db.Rooms
             .Include(r => r.Members)
             .ThenInclude(m => m.User)
-            .SingleOrDefaultAsync(r => r.Id == id && r.Members.Any(m => m.UserId == userId));
+            .SingleOrDefaultAsync(r => r.Id == id && r.Members.Any(m => m.UserId == userId), ct);
         if (room is null)
         {
             // Same answer whether the room does not exist or I am not in it.
             return NotFound(new { message = "Room not found." });
         }
 
+        var links = await pictures.LinksAsync([room.PhotoPath, .. room.Members.Select(m => m.User.PhotoPath)], ct);
+        string? LinkTo(string? path) => path is null ? null : links.GetValueOrDefault(path);
+
         var members = room.Members
             .OrderBy(m => m.JoinedAt)
-            .Select(m => new MemberDto(m.UserId, m.User.DisplayName, m.User.PreferredLang))
+            .Select(m => new MemberDto(
+                m.UserId, m.User.DisplayName, m.User.PreferredLang, m.User.Bubble, LinkTo(m.User.PhotoPath)))
             .ToList();
 
-        return new RoomDetailDto(room.Id, room.Name, room.CreatedAt, members);
+        return new RoomDetailDto(room.Id, room.Name, room.CreatedAt, LinkTo(room.PhotoPath), members);
+    }
+
+    // PUT /api/rooms/{id}/photo: the body is the JPEG itself. Anyone in the room can change it.
+    [HttpPut("{id:guid}/photo")]
+    [Consumes("image/jpeg")]
+    [RequestSizeLimit(Pictures.MaxBytes)]
+    [EnableRateLimiting("notes")]
+    public async Task<ActionResult<PhotoDto>> SetPhoto(Guid id, CancellationToken ct)
+    {
+        var room = await FindMyRoomAsync(id, ct);
+        if (room is null) return NotFound(new { message = "Room not found." });
+
+        var path = await pictures.SaveAsync($"rooms/{id}", Request, ct);
+        if (path is null) return BadRequest(new { message = "That file is not a picture we can use." });
+
+        var old = room.PhotoPath;
+        room.PhotoPath = path;
+        await db.SaveChangesAsync(ct);
+        await pictures.DeleteAsync(old);
+        return new PhotoDto(await pictures.LinkAsync(path, ct));
+    }
+
+    [HttpDelete("{id:guid}/photo")]
+    public async Task<IActionResult> RemovePhoto(Guid id, CancellationToken ct)
+    {
+        var room = await FindMyRoomAsync(id, ct);
+        if (room is null) return NotFound(new { message = "Room not found." });
+
+        var old = room.PhotoPath;
+        room.PhotoPath = null;
+        await db.SaveChangesAsync(ct);
+        await pictures.DeleteAsync(old);
+        return NoContent();
+    }
+
+    private Task<Room?> FindMyRoomAsync(Guid id, CancellationToken ct)
+    {
+        var userId = User.GetSupabaseUserId();
+        return db.Rooms.SingleOrDefaultAsync(r => r.Id == id && r.Members.Any(m => m.UserId == userId), ct);
     }
 
     // POST /api/rooms/{id}/invites: make a code that other people can join with.

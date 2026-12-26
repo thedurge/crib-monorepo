@@ -6,8 +6,16 @@ public class Profile
     public Guid Id { get; set; }
     public string DisplayName { get; set; } = "";
     public string PreferredLang { get; set; } = "en-IN";
+    // What they last picked for reading transcripts. Null until they pick. Can be "as-spoken" or "ta-Latn-IN" too.
+    public string? TranscriptLang { get; set; }
+    // How their speech bubble looks to everyone. Null means the app picks a colour for them.
+    public BubbleStyle? Bubble { get; set; }
+    // Where their picture is in the "pictures" bucket.
+    public string? PhotoPath { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
+
+public record BubbleStyle(string Fill, string Ink, string Font, string Pattern);
 
 // A room is one circle: family, college friends, and so on.
 public class Room
@@ -15,6 +23,7 @@ public class Room
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
     public Guid CreatedBy { get; set; }
+    public string? PhotoPath { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public List<RoomMember> Members { get; set; } = [];
 }

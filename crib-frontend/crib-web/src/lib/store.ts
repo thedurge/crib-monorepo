@@ -1,6 +1,5 @@
 // One small store for everything on screen.
-// Profile, rooms and invites come from the .NET API. The rest is kept in the browser
-// until the backend has endpoints for it; the functions below are where to plug those in.
+// It all comes from the .NET API, so it follows people to any device and their family sees it too.
 import { useSyncExternalStore } from 'react'
 import { api, errorMessage } from './api'
 import { defaultBubble } from './bubbles'
@@ -8,7 +7,7 @@ import { AS_SPOKEN, inEnglishLetters, withoutScript } from './languages'
 import { supabase } from './supabase'
 import { downloadAudio, fetchNotes, translateNote, uploadNote } from './voiceNotes'
 import type { NewNote } from './voiceNotes'
-import type { BubbleStyle, Invite, Memory, Person, Profile, Room, RoomDetail, RoomSummary, VoiceNote } from '../types'
+import type { BubbleStyle, Invite, Member, Memory, Person, Profile, Room, RoomDetail, RoomSummary, VoiceNote } from '../types'
 
 export type NowPlaying = {
     title?: string
@@ -29,6 +28,8 @@ type State = {
     unheard: string[]
     // Why saved voice notes could not be loaded, if they could not.
     notesError: string | null
+    // Why my latest bubble style could not be saved, if it could not.
+    bubbleError: string | null
     transcriptLang: string
     nowPlaying: NowPlaying | null
 }
@@ -42,6 +43,7 @@ const EMPTY: State = {
     memories: [],
     unheard: [],
     notesError: null,
+    bubbleError: null,
     transcriptLang: AS_SPOKEN,
     nowPlaying: null,
 }
@@ -64,41 +66,19 @@ export function useStore(): State {
     )
 }
 
-// --- Choices saved in this browser ---------------------------------------------------
+// --- Pictures ----------------------------------------------------------------------------
 
-type Saved = { bubble?: BubbleStyle; photo?: string; transcriptLang?: string; roomPhotos?: Record<string, string> }
+// The API makes a new link on every request, which would make the browser download the picture again.
+// Links work for 24 hours, so keep using the first one for 12.
+const links = new Map<string, { url: string; since: number }>()
 
-function savedKey() {
-    return `crib.live.${state.meId}`
-}
-
-function readSaved(): Saved {
-    try {
-        return JSON.parse(localStorage.getItem(savedKey()) ?? '{}') as Saved
-    } catch {
-        return {}
-    }
-}
-
-function save(patch: Saved) {
-    try {
-        localStorage.setItem(savedKey(), JSON.stringify({ ...readSaved(), ...patch }))
-    } catch {
-        // Storage is full or blocked. The choice still holds until the page is reloaded.
-    }
-}
-
-function applySaved() {
-    const saved = readSaved()
-    const me = state.people[state.meId]
-    set({
-        transcriptLang: saved.transcriptLang ?? AS_SPOKEN,
-        people: {
-            ...state.people,
-            [me.id]: { ...me, bubble: saved.bubble ?? me.bubble, photo: saved.photo },
-        },
-        rooms: state.rooms.map((room) => ({ ...room, photo: saved.roomPhotos?.[room.id] })),
-    })
+function steadyLink(url: string | null): string | undefined {
+    if (!url) return undefined
+    const picture = url.split('?')[0]
+    const known = links.get(picture)
+    if (known && Date.now() - known.since < 12 * 60 * 60_000) return known.url
+    links.set(picture, { url, since: Date.now() })
+    return url
 }
 
 // --- Starting and stopping -------------------------------------------------------------
@@ -108,15 +88,16 @@ export async function startLive() {
     const summaries = await api<RoomSummary[]>('/api/rooms')
     const details = await Promise.all(summaries.map((room) => api<RoomDetail>(`/api/rooms/${room.id}`)))
 
-    const people = { [me.id]: { id: me.id, name: me.displayName, bubble: defaultBubble(me.id) } }
+    const people = { [me.id]: toPerson({ ...me, userId: me.id }) }
 
-    set({ ...EMPTY, ready: true, meId: me.id, people })
+    set({ ...EMPTY, ready: true, meId: me.id, people, transcriptLang: me.transcriptLang ?? AS_SPOKEN })
     details.forEach(putRoom)
-    applySaved()
+    void moveOldChoices(me, details)
     await loadNotes()
 }
 
 export async function leave() {
+    await saveBubble()
     // Sign out first. Otherwise the app sees someone signed in with nothing loaded, and loads it all again.
     await supabase.auth.signOut()
     set(EMPTY)
@@ -124,20 +105,62 @@ export async function leave() {
 
 // Signed out somewhere else, or the session expired.
 export function clearLive() {
+    // Whoever signs in next must not get this person's half-saved style.
+    clearTimeout(bubbleTimer)
+    unsavedBubble = null
     if (state.ready) set(EMPTY)
+}
+
+// Pictures and bubble styles used to be kept only in this browser. Send them to the API once, then forget them.
+// This can go once everyone has opened the app again.
+async function moveOldChoices(me: Profile, details: RoomDetail[]) {
+    type Old = { bubble?: BubbleStyle; photo?: string; transcriptLang?: string; roomPhotos?: Record<string, string> }
+    const key = `crib.live.${me.id}`
+    try {
+        const text = localStorage.getItem(key)
+        if (!text) return
+        const old = JSON.parse(text) as Old
+        const toBlob = async (dataUrl: string) => (await fetch(dataUrl)).blob()
+
+        // Anything already saved to the API is newer, so leave that alone.
+        if (old.transcriptLang && !me.transcriptLang) await setTranscriptLang(old.transcriptLang)
+        if (old.bubble && !me.bubble) {
+            setBubble(old.bubble)
+            await saveBubble()
+            if (state.bubbleError) return
+        }
+        if (old.photo && !me.photoUrl) await setMyPhoto(await toBlob(old.photo))
+        for (const room of details) {
+            const photo = old.roomPhotos?.[room.id]
+            if (photo && !room.photoUrl) await setRoomPhoto(room.id, await toBlob(photo))
+        }
+        localStorage.removeItem(key)
+    } catch {
+        // Still in this browser, so the next visit tries again.
+    }
+}
+
+function toPerson(member: Member): Person {
+    return {
+        id: member.userId,
+        name: member.displayName,
+        bubble: member.bubble ?? defaultBubble(member.userId),
+        photo: steadyLink(member.photoUrl),
+    }
 }
 
 function putRoom(detail: RoomDetail) {
     const people = { ...state.people }
     for (const member of detail.members) {
-        people[member.userId] ??= { id: member.userId, name: member.displayName, bubble: defaultBubble(member.userId) }
+        // What I just changed here is newer than what the API may have answered.
+        if (member.userId !== state.meId) people[member.userId] = toPerson(member)
     }
     const room: Room = {
         id: detail.id,
         name: detail.name,
         createdAt: detail.createdAt,
         memberIds: detail.members.map((member) => member.userId),
-        photo: readSaved().roomPhotos?.[detail.id],
+        photo: steadyLink(detail.photoUrl),
     }
     set({ people, rooms: [room, ...state.rooms.filter((other) => other.id !== room.id)] })
 }
@@ -160,11 +183,25 @@ export async function createInvite(roomId: string): Promise<Invite> {
     return api<Invite>(`/api/rooms/${roomId}/invites`, { method: 'POST' })
 }
 
-export function setRoomPhoto(roomId: string, photo: string | undefined) {
-    const roomPhotos = { ...readSaved().roomPhotos }
-    if (photo) roomPhotos[roomId] = photo
-    else delete roomPhotos[roomId]
-    save({ roomPhotos })
+// See what others have changed: names, pictures, bubbles, and who is here.
+export async function refreshRoom(roomId: string) {
+    const meId = state.meId
+    try {
+        const detail = await api<RoomDetail>(`/api/rooms/${roomId}`)
+        if (state.ready && state.meId === meId) putRoom(detail)
+    } catch {
+        // What is on screen still works. The next look may get through.
+    }
+}
+
+async function sendPhoto(path: string, photo: Blob | undefined): Promise<string | undefined> {
+    if (!photo) return api<undefined>(path, { method: 'DELETE' })
+    return steadyLink((await api<{ photoUrl: string | null }>(path, { method: 'PUT', body: photo })).photoUrl)
+}
+
+// Changes it for everyone in the room.
+export async function setRoomPhoto(roomId: string, file: Blob | undefined) {
+    const photo = await sendPhoto(`/api/rooms/${roomId}/photo`, file)
     set({ rooms: state.rooms.map((room) => (room.id === roomId ? { ...room, photo } : room)) })
 }
 
@@ -186,25 +223,48 @@ export async function rename(displayName: string) {
 }
 
 export async function setTranscriptLang(transcriptLang: string) {
-    // The API only knows plain languages. "As spoken" and "in English letters" are remembered in this browser.
-    if (transcriptLang !== AS_SPOKEN) {
-        await api<Profile>('/api/me', {
-            method: 'PUT',
-            body: { displayName: state.people[state.meId].name, preferredLang: withoutScript(transcriptLang) },
-        })
-    }
-    save({ transcriptLang })
+    const me = await api<Profile>('/api/me')
+    // preferredLang is always a plain language, so "as spoken" leaves it alone.
+    const preferredLang = transcriptLang === AS_SPOKEN ? me.preferredLang : withoutScript(transcriptLang)
+    await api<Profile>('/api/me', { method: 'PUT', body: { displayName: me.displayName, preferredLang, transcriptLang } })
     set({ transcriptLang })
 }
 
+let unsavedBubble: BubbleStyle | null = null
+let bubbleTimer: ReturnType<typeof setTimeout> | undefined
+let bubbleSaving: Promise<void> | null = null
+
+// Shows at once. Dragging in the colour picker changes it many times a second, so save after a short pause.
 export function setBubble(bubble: BubbleStyle) {
-    save({ bubble })
     updateMe({ bubble })
+    unsavedBubble = bubble
+    clearTimeout(bubbleTimer)
+    bubbleTimer = setTimeout(() => void saveBubble(), 400)
 }
 
-export function setMyPhoto(photo: string | undefined) {
-    save({ photo })
-    updateMe({ photo })
+// One request at a time, so an older style can never land after a newer one.
+function saveBubble(): Promise<void> {
+    clearTimeout(bubbleTimer)
+    if (!unsavedBubble && !bubbleSaving) return Promise.resolve()
+    bubbleSaving ??= (async () => {
+        try {
+            while (unsavedBubble) {
+                const body = unsavedBubble
+                unsavedBubble = null
+                await api('/api/me/bubble', { method: 'PUT', body })
+            }
+            if (state.bubbleError) set({ bubbleError: null })
+        } catch (err) {
+            set({ bubbleError: `Your bubble wasn't saved, so others won't see it yet. ${errorMessage(err)}` })
+        } finally {
+            bubbleSaving = null
+        }
+    })()
+    return bubbleSaving
+}
+
+export async function setMyPhoto(file: Blob | undefined) {
+    updateMe({ photo: await sendPhoto('/api/me/photo', file) })
 }
 
 // --- Voice notes and memories ----------------------------------------------------------------

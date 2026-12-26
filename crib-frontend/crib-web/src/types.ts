@@ -5,6 +5,12 @@ export type Profile = {
     id: string
     displayName: string
     preferredLang: string
+    // Null until they pick one.
+    transcriptLang: string | null
+    // Null until they style it.
+    bubble: BubbleStyle | null
+    // A private link that stops working after a day.
+    photoUrl: string | null
 }
 
 export type RoomSummary = {
@@ -18,12 +24,15 @@ export type Member = {
     userId: string
     displayName: string
     preferredLang: string
+    bubble: BubbleStyle | null
+    photoUrl: string | null
 }
 
 export type RoomDetail = {
     id: string
     name: string
     createdAt: string
+    photoUrl: string | null
     members: Member[]
 }
 

@@ -1,3 +1,4 @@
+import { Button } from '@progress/kendo-react-buttons'
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Shell } from './components/Shell'
@@ -51,8 +52,8 @@ export default function App() {
         return (
             <div className="splash" role="alert">
                 <p>We couldn't load your rooms. {error}</p>
-                <button type="button" className="button" onClick={() => setAttempt(attempt + 1)}>Try again</button>
-                <button type="button" className="text-button" onClick={() => void leave()}>Sign out</button>
+                <Button type="button" className="button" onClick={() => setAttempt(attempt + 1)}>Try again</Button>
+                <Button type="button" className="text-button" onClick={() => void leave()}>Sign out</Button>
             </div>
         )
     }

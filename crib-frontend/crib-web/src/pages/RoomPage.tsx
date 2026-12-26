@@ -1,3 +1,4 @@
+import { Button } from '@progress/kendo-react-buttons'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
@@ -8,7 +9,7 @@ import { RecordBar } from '../components/RecordBar'
 import { RoomAvatar } from '../components/RoomAvatar'
 import { errorMessage } from '../lib/api'
 import { dayLabel, nameList } from '../lib/format'
-import { createInvite, isDuo, loadNotes, setRoomPhoto, useStore } from '../lib/store'
+import { createInvite, isDuo, loadNotes, refreshRoom, setRoomPhoto, useStore } from '../lib/store'
 import type { Invite, Room, VoiceNote } from '../types'
 
 export default function RoomPage() {
@@ -22,13 +23,17 @@ export default function RoomPage() {
     const room = rooms.find((candidate) => candidate.id === roomId)
     const inRoom = notes.filter((note) => note.roomId === roomId)
 
-    // Pick up what others have said, when the room opens and on coming back to this tab.
+    // Pick up what others have said, and any new names, pictures and bubbles,
+    // when the room opens and on coming back to this tab.
     useEffect(() => {
-        const refresh = () => void loadNotes()
+        const refresh = () => {
+            void loadNotes()
+            if (roomId) void refreshRoom(roomId)
+        }
         refresh()
         window.addEventListener('focus', refresh)
         return () => window.removeEventListener('focus', refresh)
-    }, [])
+    }, [roomId])
 
     // A transcript takes a few seconds. Look again while one is on its way, but not forever.
     const waiting = inRoom.some(
@@ -76,9 +81,9 @@ export default function RoomPage() {
                         <h1>{room.name}</h1>
                         {!isDuo(room) && <p>{others.length ? `You, ${nameList(others)}` : 'Only you so far'}</p>}
                     </div>
-                    <button type="button" className="text-button" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
+                    <Button type="button" className="text-button" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
                         Details
-                    </button>
+                    </Button>
                     <Link to={`/rooms/${room.id}/call`} className="button quiet">
                         <Icon name="phone" size={18} /> Call
                     </Link>
@@ -135,7 +140,7 @@ function RoomDetails({ room, onClose }: { room: Room; onClose: () => void }) {
 
     return (
         <aside className="details" aria-label="Room details">
-            <button type="button" className="details-close" onClick={onClose} aria-label="Close details"><Icon name="close" /></button>
+            <Button type="button" className="details-close" onClick={onClose} aria-label="Close details"><Icon name="close" /></Button>
             <RoomAvatar room={room} people={people} meId={meId} size={168} />
             <PhotoPicker hasPhoto={Boolean(room.photo)} onChange={(photo) => setRoomPhoto(room.id, photo)} />
 
@@ -146,7 +151,7 @@ function RoomDetails({ room, onClose }: { room: Room; onClose: () => void }) {
                 ))}
             </ul>
 
-            <button type="button" className="button quiet" onClick={() => void invitePeople()} disabled={busy}>Invite someone</button>
+            <Button type="button" className="button quiet" onClick={() => void invitePeople()} disabled={busy}>Invite someone</Button>
             {invite && (
                 <p aria-live="polite">Share this code: <strong className="code">{invite.code}</strong> It works for 7 days.</p>
             )}

@@ -53,6 +53,7 @@ builder.Services.AddScoped<ProfileService>();
 
 // Voice notes: audio links from Supabase Storage, transcripts made in the background.
 builder.Services.AddHttpClient<SupabaseStorage>(client => client.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddScoped<Pictures>();
 builder.Services.AddSingleton<TranscriptQueue>();
 builder.Services.AddHostedService<NoteTranscriber>();
 
@@ -95,7 +96,7 @@ app.Use(async (context, next) =>
         // The details are for our logs, not for whoever is using the app.
         app.Logger.LogError(ex, "Supabase Storage failed.");
         context.Response.StatusCode = 503;
-        await context.Response.WriteAsJsonAsync(new { message = "Voice notes are not available right now." });
+        await context.Response.WriteAsJsonAsync(new { message = "Voice notes and pictures are not available right now." });
     }
     catch (InvalidOperationException ex)
     {

@@ -1,4 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Button } from '@progress/kendo-react-buttons'
+import { DropDownList } from '@progress/kendo-react-dropdowns'
+import type { DropDownListHandle } from '@progress/kendo-react-dropdowns'
+import { Input } from '@progress/kendo-react-inputs'
+import { Label } from '@progress/kendo-react-labels'
 import { Avatar } from '../components/Avatar'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { SpeechBubble } from '../components/SpeechBubble'
@@ -9,12 +14,16 @@ import { phrasesFor } from '../lib/phrases'
 import { leave, rename, setBubble, setMyPhoto, setTranscriptLang, useStore } from '../lib/store'
 import type { BubbleStyle } from '../types'
 
+const CHEVRON = { name: 'chevron-down', viewBox: '0 0 16 16', content: '<path d="M4 5l4 4 4-4" />' }
+const LANGUAGE_OPTIONS = [{ code: AS_SPOKEN, name: 'As spoken (no translation)' }, ...TRANSCRIPT_CHOICES]
+
 export default function YouPage() {
-    const { people, meId, transcriptLang } = useStore()
+    const { people, meId, transcriptLang, bubbleError } = useStore()
     const me = people[meId]
     const phrases = phrasesFor(transcriptLang)
     const [name, setName] = useState(me.name)
     const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null)
+    const langRef = useRef<DropDownListHandle>(null)
     const change = (patch: Partial<BubbleStyle>) => setBubble({ ...me.bubble, ...patch })
 
     async function attempt(action: () => Promise<void>) {
@@ -39,12 +48,13 @@ export default function YouPage() {
                     </SpeechBubble>
                 </div>
                 <p className="hint">This is how you look when someone plays your voice.</p>
+                {bubbleError && <p className="error" role="alert">{bubbleError}</p>}
 
                 <fieldset>
                     <legend>Colour</legend>
                     <div className="swatches">
                         {BUBBLE_COLOURS.map((colour) => (
-                            <button
+                            <Button
                                 key={colour.name}
                                 type="button"
                                 style={{ background: colour.fill, color: colour.ink }}
@@ -54,7 +64,7 @@ export default function YouPage() {
                                 onClick={() => change({ fill: colour.fill, ink: colour.ink })}
                             >
                                 Aa
-                            </button>
+                            </Button>
                         ))}
                     </div>
                     <div className="own-colours">
@@ -70,9 +80,9 @@ export default function YouPage() {
                     <legend>Lettering</legend>
                     <div className="choices">
                         {BUBBLE_FONTS.map((font) => (
-                            <button key={font.id} type="button" style={{ fontFamily: font.css }} aria-pressed={me.bubble.font === font.id} onClick={() => change({ font: font.id })}>
+                            <Button key={font.id} type="button" style={{ fontFamily: font.css }} aria-pressed={me.bubble.font === font.id} onClick={() => change({ font: font.id })}>
                                 {font.name}
-                            </button>
+                            </Button>
                         ))}
                     </div>
                 </fieldset>
@@ -81,7 +91,7 @@ export default function YouPage() {
                     <legend>Pattern</legend>
                     <div className="choices">
                         {BUBBLE_PATTERNS.map((pattern) => (
-                            <button
+                            <Button
                                 key={pattern.id}
                                 type="button"
                                 className={`tile pattern-${pattern.id}`}
@@ -90,7 +100,7 @@ export default function YouPage() {
                                 onClick={() => change({ pattern: pattern.id })}
                             >
                                 {pattern.name}
-                            </button>
+                            </Button>
                         ))}
                     </div>
                 </fieldset>
@@ -100,24 +110,33 @@ export default function YouPage() {
                 <PhotoPicker hasPhoto={Boolean(me.photo)} onChange={setMyPhoto} />
 
                 <form onSubmit={(event) => { event.preventDefault(); void attempt(() => rename(name.trim())) }}>
-                    <label htmlFor="my-name">Your name</label>
+                    <Label editorId="my-name">Your name</Label>
                     <div className="field-row">
-                        <input id="my-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} pattern=".*\S.*" required />
-                        <button type="submit" className="button quiet" disabled={name.trim() === me.name}>Save</button>
+                        <Input id="my-name" value={name} onChange={(event) => setName(event.value)} validityStyles={false} maxLength={80} pattern=".*\S.*" required />
+                        <Button type="submit" className="button quiet" disabled={name.trim() === me.name}>Save</Button>
                     </div>
                 </form>
 
                 <div>
-                    <label htmlFor="my-lang">Show transcripts in</label>
-                    <select id="my-lang" value={transcriptLang} onChange={(event) => void attempt(() => setTranscriptLang(event.target.value))}>
-                        <option value={AS_SPOKEN}>As spoken (no translation)</option>
-                        {TRANSCRIPT_CHOICES.map((choice) => <option key={choice.code} value={choice.code}>{choice.name}</option>)}
-                    </select>
+                    <Label id="my-lang-label" editorRef={langRef}>Show transcripts in</Label>
+                    <DropDownList
+                        ref={langRef}
+                        id="my-lang"
+                        className="select"
+                        ariaLabelledBy="my-lang-label"
+                        data={LANGUAGE_OPTIONS}
+                        svgIcon={CHEVRON}
+                        textField="name"
+                        dataItemKey="code"
+                        value={LANGUAGE_OPTIONS.find((option) => option.code === transcriptLang)}
+                        onChange={(event) => void attempt(() => setTranscriptLang(event.value.code))}
+                        popupSettings={{ animate: false, height: '340px' }}
+                    />
                     <p className="hint">{phrases.hint}</p>
                 </div>
 
                 {message && <p className={message.bad ? 'error' : 'hint'} role="status">{message.text}</p>}
-                <button type="button" className="text-button" onClick={() => void leave()}>Sign out</button>
+                <Button type="button" className="text-button" onClick={() => void leave()}>Sign out</Button>
             </section>
         </main>
     )

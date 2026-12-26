@@ -1,5 +1,5 @@
-// Crop a chosen picture to a small square so it is light enough to keep in the browser.
-export async function readPhoto(file: File): Promise<string> {
+// Crop a chosen picture to a small square, so it is quick to send and to load.
+export async function readPhoto(file: File): Promise<Blob> {
     let image: ImageBitmap
     try {
         image = await createImageBitmap(file)
@@ -14,5 +14,11 @@ export async function readPhoto(file: File): Promise<string> {
     canvas
         .getContext('2d')!
         .drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, size, size)
-    return canvas.toDataURL('image/jpeg', 0.85)
+    return new Promise((resolve, reject) =>
+        canvas.toBlob(
+            (blob) => (blob ? resolve(blob) : reject(new Error("That picture couldn't be prepared. Try another."))),
+            'image/jpeg',
+            0.85,
+        ),
+    )
 }

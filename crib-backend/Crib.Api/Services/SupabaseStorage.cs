@@ -4,11 +4,11 @@ using System.Text.Json.Serialization;
 
 namespace Crib.Api.Services;
 
-// Talks to the private "voice-notes" bucket with the server's secret key.
+// Talks to our private buckets with the server's secret key.
 // Audio never passes through this API on its way in or out: browsers get short-lived links instead.
 public class SupabaseStorage(HttpClient http, IConfiguration config)
 {
-    private const string Bucket = "voice-notes";
+    public const string Bucket = "voice-notes";
     private readonly string _baseUrl = $"{config["Supabase:Url"]?.TrimEnd('/')}/storage/v1";
     private readonly string? _secretKey = config["Supabase:SecretKey"];
 
@@ -37,11 +37,11 @@ public class SupabaseStorage(HttpClient http, IConfiguration config)
 
     // Private links for many files in one request. Files that are gone are left out.
     public async Task<Dictionary<string, string>> CreateLinksAsync(
-        IReadOnlyCollection<string> paths, TimeSpan lifetime, CancellationToken ct)
+        IReadOnlyCollection<string> paths, TimeSpan lifetime, CancellationToken ct, string bucket = Bucket)
     {
         if (paths.Count == 0) return [];
         using var response = await SendAsync(
-            HttpMethod.Post, $"object/sign/{Bucket}", new { expiresIn = (int)lifetime.TotalSeconds, paths }, ct);
+            HttpMethod.Post, $"object/sign/{bucket}", new { expiresIn = (int)lifetime.TotalSeconds, paths }, ct);
         await EnsureOkAsync(response, ct);
         var links = await response.Content.ReadFromJsonAsync<List<SignedLink>>(ct) ?? [];
         return links
@@ -59,22 +59,30 @@ public class SupabaseStorage(HttpClient http, IConfiguration config)
         return audio;
     }
 
-    public async Task DeleteAsync(IReadOnlyCollection<string> paths, CancellationToken ct)
+    public async Task UploadAsync(string bucket, string path, byte[] file, string contentType, CancellationToken ct)
     {
-        using var response = await SendAsync(HttpMethod.Delete, $"object/{Bucket}", new { prefixes = paths }, ct);
+        var content = new ByteArrayContent(file);
+        content.Headers.ContentType = new(contentType);
+        using var response = await SendAsync(HttpMethod.Post, $"object/{bucket}/{path}", content, ct);
+        await EnsureOkAsync(response, ct);
+    }
+
+    public async Task DeleteAsync(IReadOnlyCollection<string> paths, CancellationToken ct, string bucket = Bucket)
+    {
+        using var response = await SendAsync(HttpMethod.Delete, $"object/{bucket}", new { prefixes = paths }, ct);
         await EnsureOkAsync(response, ct);
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken ct)
     {
-        if (!IsConfigured) throw new StorageException("Voice notes are not set up on the server yet: Supabase:SecretKey is missing.");
+        if (!IsConfigured) throw new StorageException("Storage is not set up on the server yet: Supabase:SecretKey is missing.");
 
         using var request = new HttpRequestMessage(method, $"{_baseUrl}/{path}");
         request.Headers.Add("apikey", _secretKey);
         // Older service_role keys are JWTs and must also be sent as a bearer token. New sb_secret_ keys must not.
         if (_secretKey!.StartsWith("eyJ", StringComparison.Ordinal))
             request.Headers.Add("Authorization", $"Bearer {_secretKey}");
-        if (body is not null) request.Content = JsonContent.Create(body);
+        if (body is not null) request.Content = body as HttpContent ?? JsonContent.Create(body);
         return await http.SendAsync(request, ct);
     }
 

@@ -1,3 +1,4 @@
+import { Button } from '@progress/kendo-react-buttons'
 import { useRef, useState } from 'react'
 import { errorMessage } from '../lib/api'
 import { clock } from '../lib/format'
@@ -48,42 +49,42 @@ export function RecordBar({ roomId, replyTo, onCancelReply }: Props) {
                 <p className="record-reply">
                     <Icon name="reply" size={16} />
                     Replying to {replyTo.sender.name}
-                    <button type="button" className="text-button" onClick={onCancelReply}>Cancel</button>
+                    <Button type="button" className="text-button" onClick={onCancelReply}>Cancel</Button>
                 </p>
             )}
 
             {(recorder.status === 'idle' || recorder.status === 'starting') && (
-                <button type="button" className="record-start" onClick={() => void recorder.start()} disabled={recorder.status === 'starting'}>
+                <Button type="button" className="record-start" onClick={() => void recorder.start()} disabled={recorder.status === 'starting'}>
                     <Icon name="mic" size={22} />
                     {recorder.status === 'starting' ? 'Waiting for the microphone' : 'Record a voice note'}
-                </button>
+                </Button>
             )}
 
             {recorder.status === 'recording' && (
                 <div className="record-row">
-                    <button type="button" className="text-button" onClick={() => recorder.reset(true)}>Discard</button>
+                    <Button type="button" className="text-button" onClick={() => recorder.reset(true)}>Discard</Button>
                     <span className="record-time" role="timer">{clock(recorder.seconds)}</span>
                     <Waveform peaks={recorder.levels.map((level) => Math.max(0.06, Math.min(1, level * 5)))} />
-                    <button type="button" className="button" onClick={recorder.stop}>
+                    <Button type="button" className="button" onClick={recorder.stop}>
                         <Icon name="stop" size={18} /> Stop
-                    </button>
+                    </Button>
                 </div>
             )}
 
             {recorder.status === 'ready' && recorder.recording && (
                 <div className="record-row">
-                    <button type="button" className="text-button" disabled={sending} onClick={() => { setPreviewing(false); setSendError(null); recorder.reset(true) }}>Discard</button>
-                    <button
+                    <Button type="button" className="text-button" disabled={sending} onClick={() => { setPreviewing(false); setSendError(null); recorder.reset(true) }}>Discard</Button>
+                    <Button
                         type="button"
                         className="round small"
                         aria-label={previewing ? 'Pause preview' : 'Listen before sending'}
                         onClick={() => (previewing ? previewRef.current?.pause() : void previewRef.current?.play())}
                     >
                         <Icon name={previewing ? 'pause' : 'play'} size={18} />
-                    </button>
+                    </Button>
                     <Waveform peaks={recorder.recording.peaks} />
                     <span className="record-time">{clock(recorder.recording.durationSec)}</span>
-                    <button type="button" className="button" disabled={sending} onClick={() => void send()}>{sending ? 'Sending' : 'Send'}</button>
+                    <Button type="button" className="button" disabled={sending} onClick={() => void send()}>{sending ? 'Sending' : 'Send'}</Button>
                     <audio
                         ref={previewRef}
                         src={recorder.recording.audioUrl}

@@ -1,3 +1,4 @@
+import { Button } from '@progress/kendo-react-buttons'
 import { useState } from 'react'
 import { errorMessage } from '../lib/api'
 import { bubbleVars } from '../lib/bubbles'
@@ -44,7 +45,7 @@ export function NoteRow({ note, sender, mine, unheard, repliedTo, onReply }: Pro
                 </div>
                 <div className={`note-bubble pattern-${sender.bubble.pattern}`} style={bubbleVars(sender.bubble)}>
                     {repliedTo && (
-                        <button
+                        <Button
                             type="button"
                             className="note-quote"
                             onClick={() =>
@@ -55,10 +56,10 @@ export function NoteRow({ note, sender, mine, unheard, repliedTo, onReply }: Pro
                         >
                             <Icon name="reply" size={14} />
                             {repliedTo.sender.name}, {clock(repliedTo.note.durationSec)}
-                        </button>
+                        </Button>
                     )}
                     <div className="note-audio">
-                        <button
+                        <Button
                             type="button"
                             className="note-play"
                             aria-label={`Play ${mine ? 'your' : `${sender.name}'s`} voice note, ${clock(note.durationSec)}`}
@@ -66,17 +67,17 @@ export function NoteRow({ note, sender, mine, unheard, repliedTo, onReply }: Pro
                             onClick={(event) => void listen(event.currentTarget)}
                         >
                             <Icon name="play" />
-                        </button>
+                        </Button>
                         <Waveform peaks={note.peaks} />
                         <span className="note-length">{clock(note.durationSec)}</span>
                     </div>
                 </div>
                 {error && <p className="error" role="alert">{error}</p>}
             </div>
-            <button type="button" className="note-reply" onClick={onReply} aria-label={`Reply to ${mine ? 'your own' : `${sender.name}'s`} voice note`}>
+            <Button type="button" className="note-reply" onClick={onReply} aria-label={`Reply to ${mine ? 'your own' : `${sender.name}'s`} voice note`}>
                 <Icon name="reply" size={18} />
                 Reply
-            </button>
+            </Button>
         </li>
     )
 }
