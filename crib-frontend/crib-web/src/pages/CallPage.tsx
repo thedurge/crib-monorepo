@@ -1,5 +1,5 @@
 import { Button } from '@progress/kendo-react-buttons'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
@@ -13,35 +13,36 @@ export default function CallPage() {
     const { roomId } = useParams()
     const { rooms } = useStore()
     const room = rooms.find((candidate) => candidate.id === roomId)
+    // The moments they marked, once they have left the call.
+    const [marked, setMarked] = useState<number[] | null>(null)
     if (!room) return <main className="call"><p>This room doesn't exist. <Link to="/rooms">See your rooms</Link></p></main>
-    return <Call room={room} />
+    // Showing this instead of <Call> is what hangs up.
+    if (marked) return <CallEnded room={room} clips={marked} />
+    return <Call room={room} onLeave={setMarked} />
 }
 
-function Call({ room }: { room: Room }) {
+function Call({ room, onLeave }: { room: Room; onLeave: (clips: number[]) => void }) {
     const navigate = useNavigate()
     const { people, meId } = useStore()
-    const call = useCall(room, meId, (id) => people[id]?.name ?? 'Someone')
+    const call = useCall(room)
     const [seconds, setSeconds] = useState(0)
     // Seconds into the call where someone tapped "Clip that".
     const [clips, setClips] = useState<number[]>([])
-    const [ended, setEnded] = useState(false)
+    const joinedAt = useRef(0)
 
-    const running = call.status === 'live' && !ended
+    const running = call.status === 'live' || call.status === 'reconnecting'
     useEffect(() => {
         if (!running) return
-        const timer = setInterval(() => setSeconds((value) => value + 1), 1000)
+        // Browsers slow timers down in hidden tabs, so read the clock instead of counting ticks.
+        joinedAt.current ||= Date.now()
+        const timer = setInterval(() => setSeconds(Math.floor((Date.now() - joinedAt.current) / 1000)), 1000)
         return () => clearInterval(timer)
     }, [running])
 
     function hangUp() {
-        if (clips.length === 0) {
-            navigate(`/rooms/${room.id}`)
-            return
-        }
-        setEnded(true)
+        if (clips.length === 0) navigate(`/rooms/${room.id}`)
+        else onLeave(clips)
     }
-
-    if (ended) return <CallEnded room={room} clips={clips} />
 
     return (
         <main className="call">
@@ -50,13 +51,15 @@ function Call({ room }: { room: Room }) {
                 <p role="status">
                     {call.status === 'connecting' && 'Connecting'}
                     {call.status === 'live' && 'On a call'}
-                    {call.status === 'live' && <span className="call-time">{clock(seconds)}</span>}
+                    {call.status === 'reconnecting' && 'Reconnecting'}
+                    {running && <span className="call-time">{clock(seconds)}</span>}
                 </p>
             </header>
 
             {call.status === 'failed' ? (
                 <div className="call-failed">
-                    <p role="alert">Couldn't start the call. {call.error}</p>
+                    <p role="alert">{call.error}</p>
+                    <Button type="button" className="button clip" onClick={call.joinAgain}>Join again</Button>
                     <Link to={`/rooms/${room.id}`} className="button light">Back to {room.name}</Link>
                 </div>
             ) : (
@@ -74,8 +77,18 @@ function Call({ room }: { room: Room }) {
                             </li>
                         ))}
                     </ul>
+                    {call.soundBlocked && (
+                        <p className="call-note">
+                            Your browser is keeping this page silent.
+                            <Button type="button" className="button light" onClick={call.turnOnSound}>Turn on sound</Button>
+                        </p>
+                    )}
+                    {call.micError && <p className="call-note" role="alert">{call.micError}</p>}
+                    {call.status === 'live' && call.people.length === 1 && (
+                        <p className="call-note">Only you so far. Anyone who opens {room.name} will see they can join.</p>
+                    )}
                     <footer>
-                        <Button type="button" className="button dark" aria-pressed={call.muted} disabled={!running} onClick={() => void call.toggleMute()}>
+                        <Button type="button" className="button dark" aria-pressed={call.muted} disabled={call.status !== 'live' || call.micBusy} onClick={call.toggleMute}>
                             <Icon name={call.muted ? 'micOff' : 'mic'} /> {call.muted ? 'Unmute' : 'Mute'}
                         </Button>
                         <Button type="button" className="button clip" disabled={!running} onClick={() => setClips([...clips, seconds])}>

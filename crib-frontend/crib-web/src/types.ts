@@ -116,7 +116,7 @@ export type Memory = {
     segments: VoiceNote[]
 }
 
-// What POST /api/rooms/{id}/call-token should answer. The backend still has to add it.
+// What POST /api/rooms/{id}/call-token answers.
 export type CallToken = {
     url: string
     token: string

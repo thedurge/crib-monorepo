@@ -67,6 +67,9 @@ label { font-weight: 500; }
 .k-list-item.k-selected { background: var(--wall); font-weight: 500; }
 
 /* Pictures */
+.on-call { display: flex; }
+.on-call .avatar { box-shadow: 0 0 0 2px var(--rani); }
+.on-call .avatar + .avatar { margin-left: -8px; }
 .avatar { display: block; flex: none; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; }
 .avatar svg, .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .comb { position: relative; display: block; flex: none; border-radius: 50%; background: var(--wall-deep); }
@@ -246,6 +249,8 @@ label { font-weight: 500; }
 .button.leave { background: #b3261e; }
 .button.leave:hover { background: #911c16; }
 .call-clips { min-height: 1.5em; margin-top: 1rem; color: #bfd0c5; }
+/* Things to know during a call, above the buttons. */
+.call-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem 1rem; max-width: 560px; margin-bottom: 1.25rem; }
 .call-failed { margin: auto; max-width: 440px; display: grid; justify-items: center; gap: 1.25rem; }
 
 /* You */
@@ -295,6 +300,7 @@ label { font-weight: 500; }
     .has-room .room-list, .rooms:not(.has-room) .rooms-empty { display: none; }
     .room-back { display: grid; }
     .room-head, .notes, .record { padding-inline: 1rem; }
+    .on-call { display: none; }
     .room-title p { display: none; }
     .memory { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
     .memory-when span, .memory-when time { display: inline; margin-right: .6rem; }

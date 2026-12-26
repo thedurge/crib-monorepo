@@ -20,6 +20,9 @@ public record CreateRoomRequest(string Name);
 
 public record InviteDto(string Code, DateTimeOffset ExpiresAt);
 
+public record CallDto(List<Guid> People);
+public record CallTokenDto(string Url, string Token);
+
 public record StartNoteRequest(string ContentType, float DurationSec, float[] Peaks, Guid? ReplyToId);
 public record NoteUploadDto(Guid Id, string Path, string Token);
 public record NoteTranslationDto(string Text);

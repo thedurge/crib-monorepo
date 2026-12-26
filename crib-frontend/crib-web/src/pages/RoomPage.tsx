@@ -10,6 +10,7 @@ import { RoomAvatar } from '../components/RoomAvatar'
 import { errorMessage } from '../lib/api'
 import { dayLabel, nameList } from '../lib/format'
 import { createInvite, isDuo, loadNotes, refreshRoom, setRoomPhoto, useStore } from '../lib/store'
+import { useWhoIsOnCall } from '../lib/useWhoIsOnCall'
 import type { Invite, Room, VoiceNote } from '../types'
 
 export default function RoomPage() {
@@ -19,6 +20,7 @@ export default function RoomPage() {
     const [replyToId, setReplyToId] = useState<string | null>(null)
     const [showDetails, setShowDetails] = useState(false)
     const scrollRef = useRef<HTMLDivElement>(null)
+    const onCallIds = useWhoIsOnCall(roomId)
 
     const room = rooms.find((candidate) => candidate.id === roomId)
     const inRoom = notes.filter((note) => note.roomId === roomId)
@@ -64,6 +66,10 @@ export default function RoomPage() {
     }
     const others = room.memberIds.filter((id) => id !== meId).map((id) => people[id].name)
 
+    // Not me: right after I hang up, I can still be on the list for a moment.
+    const onCall = onCallIds.filter((id) => id !== meId && people[id]).map((id) => people[id])
+    const callNews = onCall.length > 0 && `${nameList(onCall.map((person) => person.name))} ${onCall.length === 1 ? 'is' : 'are'} on a call`
+
     const days: { label: string; notes: VoiceNote[] }[] = []
     for (const note of inRoom) {
         const label = dayLabel(note.createdAt)
@@ -84,8 +90,16 @@ export default function RoomPage() {
                     <Button type="button" className="text-button" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
                         Details
                     </Button>
-                    <Link to={`/rooms/${room.id}/call`} className="button quiet">
-                        <Icon name="phone" size={18} /> Call
+                    <span className="sr-only" role="status">{callNews}</span>
+                    <Link to={`/rooms/${room.id}/call`} className={callNews ? 'button' : 'button quiet'} title={callNews || undefined}>
+                        {callNews ? (
+                            <>
+                                <span className="on-call">{onCall.slice(0, 3).map((person) => <Avatar key={person.id} person={person} size={26} />)}</span>
+                                Join call
+                            </>
+                        ) : (
+                            <><Icon name="phone" size={18} /> Call</>
+                        )}
                     </Link>
                 </header>
 

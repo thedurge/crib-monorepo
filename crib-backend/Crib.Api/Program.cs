@@ -57,6 +57,10 @@ builder.Services.AddScoped<Pictures>();
 builder.Services.AddSingleton<TranscriptQueue>();
 builder.Services.AddHostedService<NoteTranscriber>();
 
+// Audio calls run on LiveKit. It is only asked who is on a call, so a slow answer is not worth waiting for.
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<Calls>(client => client.Timeout = TimeSpan.FromSeconds(8));
+
 // Each note and translation costs storage or Sarvam credits, so one person cannot send them endlessly.
 builder.Services.AddRateLimiter(options =>
 {
@@ -97,6 +101,12 @@ app.Use(async (context, next) =>
         app.Logger.LogError(ex, "Supabase Storage failed.");
         context.Response.StatusCode = 503;
         await context.Response.WriteAsJsonAsync(new { message = "Voice notes and pictures are not available right now." });
+    }
+    catch (CallsException ex)
+    {
+        app.Logger.LogError(ex, "Calls failed.");
+        context.Response.StatusCode = 503;
+        await context.Response.WriteAsJsonAsync(new { message = "Calls are not available right now." });
     }
     catch (InvalidOperationException ex)
     {
