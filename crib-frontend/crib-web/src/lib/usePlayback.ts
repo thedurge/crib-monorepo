@@ -40,14 +40,16 @@ export function usePlayback(segments: VoiceNote[]) {
             if (loadedRef.current !== index) {
                 loadedRef.current = index
                 audio.src = segment.audioUrl ?? ''
-                audio.currentTime = positionRef.current - offsets[index]
+                audio.currentTime = (segment.startSec ?? 0) + (positionRef.current - offsets[index])
                 audio.play().catch(() => {
                     if (audio.error) setPlaying(false)
                 })
             }
-            const next = audio.ended
+            const segStart = segment.startSec ?? 0
+            const segElapsed = Math.max(0, audio.currentTime - segStart)
+            const next = audio.ended || segElapsed >= segment.durationSec
                 ? offsets[index] + segment.durationSec
-                : offsets[index] + Math.min(audio.currentTime, segment.durationSec - 0.01)
+                : offsets[index] + Math.min(segElapsed, segment.durationSec - 0.01)
 
             positionRef.current = Math.min(next, total)
             setPosition(positionRef.current)

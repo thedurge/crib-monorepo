@@ -21,7 +21,20 @@ public record CreateRoomRequest(string Name);
 public record InviteDto(string Code, DateTimeOffset ExpiresAt);
 
 public record CallDto(List<Guid> People);
-public record CallTokenDto(string Url, string Token);
+public record CallTokenDto(string Url, string Token, Guid SessionId, DateTimeOffset StartedAt);
+
+public record StartTrackRequest(string ContentType, DateTimeOffset StartedAt);
+public record TrackUploadDto(Guid Id, string Path, string Token);
+public record CallMarkerInput(string Kind, double OffsetSec, double? Intensity = null);
+public record CompleteTrackRequest(float DurationSec, float[] Peaks, List<CallMarkerInput>? Markers = null, bool EndSession = false);
+
+public record CallClipSegmentDto(
+    Guid Id, Guid SenderId, string? AudioUrl, double StartSec, double EndSec,
+    float DurationSec, float[] Peaks, string? LanguageCode, string? AsSpoken);
+public record CallClipDto(
+    Guid Id, Guid SessionId, Guid RoomId, string Title, string Reason, string Vibe,
+    string HighlightType, double Score, double StartSec, double EndSec,
+    Guid[] SpeakerIds, DateTimeOffset CreatedAt, List<CallClipSegmentDto> Segments);
 
 public record StartNoteRequest(string ContentType, float DurationSec, float[] Peaks, Guid? ReplyToId);
 public record NoteUploadDto(Guid Id, string Path, string Token);

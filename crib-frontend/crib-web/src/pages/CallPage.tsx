@@ -1,47 +1,56 @@
 import { Button } from '@progress/kendo-react-buttons'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
+import { errorMessage } from '../lib/api'
 import { defaultBubble } from '../lib/bubbles'
 import { clock } from '../lib/format'
-import { useStore } from '../lib/store'
+import { loadClips, useStore } from '../lib/store'
 import { useCall } from '../lib/useCall'
 import type { Room } from '../types'
+
+type EndState =
+    | { phase: 'uploading'; clips: number[] }
+    | { phase: 'done'; clips: number[]; uploaded: boolean }
+    | { phase: 'error'; clips: number[]; message: string }
 
 export default function CallPage() {
     const { roomId } = useParams()
     const { rooms } = useStore()
     const room = rooms.find((candidate) => candidate.id === roomId)
-    // The moments they marked, once they have left the call.
-    const [marked, setMarked] = useState<number[] | null>(null)
+    const [ended, setEnded] = useState<EndState | null>(null)
     if (!room) return <main className="call"><p>This room doesn't exist. <Link to="/rooms">See your rooms</Link></p></main>
-    // Showing this instead of <Call> is what hangs up.
-    if (marked) return <CallEnded room={room} clips={marked} />
-    return <Call room={room} onLeave={setMarked} />
+    if (ended) return <CallEnded room={room} state={ended} />
+    return <Call room={room} onEnd={setEnded} />
 }
 
-function Call({ room, onLeave }: { room: Room; onLeave: (clips: number[]) => void }) {
-    const navigate = useNavigate()
+function Call({ room, onEnd }: { room: Room; onEnd: (state: EndState) => void }) {
     const { people, meId } = useStore()
     const call = useCall(room)
     const [seconds, setSeconds] = useState(0)
-    // Seconds into the call where someone tapped "Clip that".
     const [clips, setClips] = useState<number[]>([])
+    const [leaving, setLeaving] = useState(false)
     const joinedAt = useRef(0)
 
     const running = call.status === 'live' || call.status === 'reconnecting'
     useEffect(() => {
         if (!running) return
-        // Browsers slow timers down in hidden tabs, so read the clock instead of counting ticks.
-        joinedAt.current ||= Date.now()
-        const timer = setInterval(() => setSeconds(Math.floor((Date.now() - joinedAt.current) / 1000)), 1000)
+        joinedAt.current ||= call.sessionStartedAt ? Date.parse(call.sessionStartedAt) : Date.now()
+        const timer = setInterval(() => setSeconds(Math.max(0, Math.floor((Date.now() - joinedAt.current) / 1000))), 1000)
         return () => clearInterval(timer)
-    }, [running])
+    }, [running, call.sessionStartedAt])
 
-    function hangUp() {
-        if (clips.length === 0) navigate(`/rooms/${room.id}`)
-        else onLeave(clips)
+    async function hangUp() {
+        setLeaving(true)
+        onEnd({ phase: 'uploading', clips })
+        try {
+            const result = await call.finishAndUpload(clips)
+            if (result.uploaded) void loadClips()
+            onEnd({ phase: 'done', clips, uploaded: result.uploaded })
+        } catch (err) {
+            onEnd({ phase: 'error', clips, message: errorMessage(err) })
+        }
     }
 
     return (
@@ -54,6 +63,14 @@ function Call({ room, onLeave }: { room: Room; onLeave: (clips: number[]) => voi
                     {call.status === 'reconnecting' && 'Reconnecting'}
                     {running && <span className="call-time">{clock(seconds)}</span>}
                 </p>
+                {running && (
+                    <p className="call-note">
+                        {call.recording ? 'Recording your mic for AI clips (visible consent).' : 'Recording paused for your mic.'}{' '}
+                        <button type="button" className="text-button" onClick={call.toggleRecordingConsent}>
+                            {call.recordingConsent ? 'Stop recording me' : 'Allow recording'}
+                        </button>
+                    </p>
+                )}
             </header>
 
             {call.status === 'failed' ? (
@@ -88,17 +105,17 @@ function Call({ room, onLeave }: { room: Room; onLeave: (clips: number[]) => voi
                         <p className="call-note">Only you so far. Anyone who opens {room.name} will see they can join.</p>
                     )}
                     <footer>
-                        <Button type="button" className="button dark" aria-pressed={call.muted} disabled={call.status !== 'live' || call.micBusy} onClick={call.toggleMute}>
+                        <Button type="button" className="button dark" aria-pressed={call.muted} disabled={call.status !== 'live' || call.micBusy || leaving} onClick={call.toggleMute}>
                             <Icon name={call.muted ? 'micOff' : 'mic'} /> {call.muted ? 'Unmute' : 'Mute'}
                         </Button>
-                        <Button type="button" className="button clip" disabled={!running} onClick={() => setClips([...clips, seconds])}>
+                        <Button type="button" className="button clip" disabled={!running || leaving} onClick={() => setClips([...clips, seconds])}>
                             <Icon name="clip" /> Clip that
                         </Button>
-                        <Button type="button" className="button leave" onClick={hangUp}>Leave</Button>
+                        <Button type="button" className="button leave" disabled={leaving} onClick={() => void hangUp()}>Leave</Button>
                     </footer>
                     <p className="call-clips" aria-live="polite">
                         {clips.length === 0
-                            ? 'Heard something worth keeping? Clip it.'
+                            ? 'Crib will pick the best moments when the call ends. Tap "Clip that" to flag a specific moment.'
                             : `Marked ${clips.map(clock).join(', ')}`}
                     </p>
                 </>
@@ -107,13 +124,37 @@ function Call({ room, onLeave }: { room: Room; onLeave: (clips: number[]) => voi
     )
 }
 
-function CallEnded({ room, clips }: { room: Room; clips: number[] }) {
+function CallEnded({ room, state }: { room: Room; state: EndState }) {
     return (
         <main className="call">
             <div className="call-failed">
-                <h1>You marked {clips.length === 1 ? 'one moment' : `${clips.length} moments`}</h1>
-                <p>Calls aren't being recorded yet, so these can't become memories. That part is still being built.</p>
-                <Link to={`/rooms/${room.id}`} className="button dark">Back to {room.name}</Link>
+                {state.phase === 'uploading' && (
+                    <>
+                        <h1>Saving your call track</h1>
+                        <p>Uploading your audio so Crib can transcribe and pick the best clips...</p>
+                    </>
+                )}
+                {state.phase === 'done' && (
+                    <>
+                        <h1>{state.uploaded ? 'Call saved' : 'Call ended'}</h1>
+                        <p>
+                            {state.uploaded
+                                ? 'Crib is listening for the best moments (including anything you clipped). New clips will show up in Memories shortly.'
+                                : 'Your mic was not recorded, so no audio was uploaded from this device.'}
+                        </p>
+                        <div className="field-row">
+                            <Link to="/" className="button clip">Go to Memories</Link>
+                            <Link to={`/rooms/${room.id}`} className="button dark">Back to {room.name}</Link>
+                        </div>
+                    </>
+                )}
+                {state.phase === 'error' && (
+                    <>
+                        <h1>Couldn't save your recording</h1>
+                        <p role="alert">{state.message}</p>
+                        <Link to={`/rooms/${room.id}`} className="button dark">Back to {room.name}</Link>
+                    </>
+                )}
             </div>
         </main>
     )

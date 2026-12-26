@@ -81,3 +81,105 @@ public static class VoiceNoteStatus
     public const string Done = "done";
     public const string Failed = "failed";       // Still plays, but has no transcript.
 }
+
+// One live audio call in a room. Tracks and markers belong to it; once it ends, the AI picks clips.
+public class CallSession
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid RoomId { get; set; }
+    public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? EndedAt { get; set; }
+    public string Status { get; set; } = CallSessionStatus.Active;
+    public int Attempts { get; set; }
+    public string? Error { get; set; }
+
+    public Room Room { get; set; } = null!;
+    public List<CallTrack> Tracks { get; set; } = [];
+    public List<CallMarker> Markers { get; set; } = [];
+    public List<CallClip> Clips { get; set; } = [];
+}
+
+public static class CallSessionStatus
+{
+    public const string Active = "active";
+    public const string Processing = "processing";
+    public const string Done = "done";
+    public const string Failed = "failed";
+}
+
+// One participant's mic recording during a live call.
+public class CallTrack
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid SessionId { get; set; }
+    public Guid UserId { get; set; }
+    public string AudioPath { get; set; } = "";
+    public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
+    public float DurationSec { get; set; }
+    public float[] Peaks { get; set; } = [];
+    public string Status { get; set; } = CallTrackStatus.Uploading;
+    public string? LanguageCode { get; set; }
+    public string? Transcript { get; set; }
+    public string? AsSpoken { get; set; }
+    // JSON array of TranscriptSegment (timestamps relative to Session.StartedAt).
+    public string? SegmentsJson { get; set; }
+
+    public CallSession Session { get; set; } = null!;
+    public Profile User { get; set; } = null!;
+}
+
+public static class CallTrackStatus
+{
+    public const string Uploading = "uploading";
+    public const string Uploaded = "uploaded";
+    public const string Transcribed = "transcribed";
+    public const string Failed = "failed";
+}
+
+// A candidate moment in a call: "clip_that" button tap or client-detected "volume_spike".
+public class CallMarker
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid SessionId { get; set; }
+    public Guid UserId { get; set; }
+    public string Kind { get; set; } = "clip_that";
+    public double OffsetSec { get; set; }
+    public double? Intensity { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public CallSession Session { get; set; } = null!;
+    public Profile User { get; set; } = null!;
+}
+
+// One highlight clip chosen by the AI from a live call. Any speaker in SpeakerIds can delete it.
+public class CallClip
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid SessionId { get; set; }
+    public Guid RoomId { get; set; }
+    public string Title { get; set; } = "";
+    public string Reason { get; set; } = "";
+    public string Vibe { get; set; } = "highlight";
+    public string HighlightType { get; set; } = "highlight";
+    public double Score { get; set; }
+    public double StartSec { get; set; }
+    public double EndSec { get; set; }
+    public Guid[] SpeakerIds { get; set; } = [];
+    public List<CallClipSegment> Segments { get; set; } = [];
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public CallSession Session { get; set; } = null!;
+    public Room Room { get; set; } = null!;
+}
+
+public record CallClipSegment(
+    Guid Id,
+    Guid TrackId,
+    Guid SenderId,
+    string AudioPath,
+    double StartSec,
+    double EndSec,
+    float DurationSec,
+    float[] Peaks,
+    string? LanguageCode,
+    string? AsSpoken);

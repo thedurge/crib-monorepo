@@ -1,43 +1,215 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Room as LiveKitRoom } from 'livekit-client'
 import { api, errorMessage } from './api'
+import { uploadCallTrack } from './callClips'
+import type { CallMarkerInput } from './callClips'
 import type { CallToken, Room } from '../types'
 
 export type CallPerson = { id: string; name: string; speaking: boolean; muted: boolean }
 
 type CallState = {
     status: 'connecting' | 'live' | 'reconnecting' | 'failed'
-    // Why the call failed or ended.
     error: string | null
     people: CallPerson[]
     muted: boolean
-    // Some browsers keep a page silent until it is clicked.
     soundBlocked: boolean
+    sessionId: string | null
+    sessionStartedAt: string | null
 }
 
-const JOINING: CallState = { status: 'connecting', error: null, people: [], muted: true, soundBlocked: false }
+const JOINING: CallState = {
+    status: 'connecting',
+    error: null,
+    people: [],
+    muted: true,
+    soundBlocked: false,
+    sessionId: null,
+    sessionStartedAt: null,
+}
 
-// Joins the room's audio call. The sound goes through LiveKit; our API only hands out the pass to get in.
+type LocalRecording = {
+    recorder: MediaRecorder
+    stream: MediaStream
+    chunks: Blob[]
+    startedAt: string
+    startedMs: number
+    peaks: number[]
+    spikes: CallMarkerInput[]
+    stopAnalyser: () => void
+}
+
+function pickMimeType(): string {
+    for (const type of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']) {
+        if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type)) return type
+    }
+    return ''
+}
+
+function downsamplePeaks(raw: number[], target = 80): number[] {
+    if (raw.length === 0) return [0.3, 0.4, 0.3]
+    if (raw.length <= target) return raw.map((v) => Math.max(0.05, Math.min(1, v)))
+    const step = raw.length / target
+    return Array.from({ length: target }, (_, i) => {
+        const slice = raw.slice(Math.floor(i * step), Math.ceil((i + 1) * step))
+        const max = slice.reduce((a, b) => Math.max(a, b), 0)
+        return Math.max(0.05, Math.min(1, max))
+    })
+}
+
+// Joins the room's audio call on LiveKit and records this participant's mic locally (with consent)
+// so the AI can find highlight clips after the call.
 export function useCall(room: Room) {
     const [state, setState] = useState<CallState>(JOINING)
-    // While the browser is asking for the microphone, or turning it on or off.
     const [micBusy, setMicBusy] = useState(false)
     const [micError, setMicError] = useState<string | null>(null)
-    // Goes up by one to join again after the call failed.
+    const [recordingConsent, setRecordingConsent] = useState(true)
+    const [recording, setRecording] = useState(false)
     const [attempt, setAttempt] = useState(0)
+
     const callRef = useRef<LiveKitRoom | null>(null)
+    const recRef = useRef<LocalRecording | null>(null)
+    const sessionRef = useRef<{ id: string; startedMs: number } | null>(null)
+    const consentRef = useRef(true)
+
+    const stopLocalRecorder = useCallback((): Promise<{ blob: Blob; startedAt: string; durationSec: number; peaks: number[]; spikes: CallMarkerInput[] } | null> => {
+        const rec = recRef.current
+        if (!rec) return Promise.resolve(null)
+        recRef.current = null
+        setRecording(false)
+        rec.stopAnalyser()
+
+        return new Promise((resolve) => {
+            const finish = () => {
+                rec.stream.getTracks().forEach((t) => t.stop())
+                const durationSec = Math.max(0.5, (Date.now() - rec.startedMs) / 1000)
+                const blob = new Blob(rec.chunks, { type: rec.recorder.mimeType || 'audio/webm' })
+                resolve(blob.size > 0 ? { blob, startedAt: rec.startedAt, durationSec, peaks: downsamplePeaks(rec.peaks), spikes: rec.spikes } : null)
+            }
+            if (rec.recorder.state === 'inactive') {
+                finish()
+                return
+            }
+            rec.recorder.addEventListener('stop', finish, { once: true })
+            rec.recorder.stop()
+        })
+    }, [])
+
+    const startLocalRecorder = useCallback(async () => {
+        if (recRef.current || !consentRef.current || typeof MediaRecorder === 'undefined') return
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+            if (!consentRef.current || !callRef.current) {
+                stream.getTracks().forEach((t) => t.stop())
+                return
+            }
+            const mimeType = pickMimeType()
+            const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+            const chunks: Blob[] = []
+            const peaks: number[] = []
+            const spikes: CallMarkerInput[] = []
+            const startedMs = Date.now()
+            const startedAt = new Date(startedMs).toISOString()
+
+            recorder.ondataavailable = (event) => {
+                if (event.data.size > 0) chunks.push(event.data)
+            }
+
+            // Sample mic loudness for waveform peaks + automatic volume_spike candidate moments.
+            const audioCtx = new AudioContext()
+            const source = audioCtx.createMediaStreamSource(stream)
+            const analyser = audioCtx.createAnalyser()
+            analyser.fftSize = 256
+            source.connect(analyser)
+            const data = new Uint8Array(analyser.frequencyBinCount)
+            let lastSpikeMs = 0
+
+            const timer = window.setInterval(() => {
+                analyser.getByteTimeDomainData(data)
+                let sum = 0
+                for (let i = 0; i < data.length; i++) {
+                    const norm = (data[i] - 128) / 128
+                    sum += norm * norm
+                }
+                const rms = Math.sqrt(sum / data.length)
+                const level = Math.min(1, rms * 3.5)
+                peaks.push(level)
+
+                // Loud laughter or excited moment -> candidate volume_spike (at most once every 10s).
+                const now = Date.now()
+                if (level > 0.72 && now - lastSpikeMs > 10_000 && sessionRef.current) {
+                    lastSpikeMs = now
+                    spikes.push({
+                        kind: 'volume_spike',
+                        offsetSec: Math.max(0, (now - sessionRef.current.startedMs) / 1000),
+                        intensity: Number(level.toFixed(2)),
+                    })
+                }
+            }, 250)
+
+            const stopAnalyser = () => {
+                clearInterval(timer)
+                void audioCtx.close().catch(() => {})
+            }
+
+            recorder.start(1000)
+            recRef.current = { recorder, stream, chunks, startedAt, startedMs, peaks, spikes, stopAnalyser }
+            setRecording(true)
+        } catch {
+            // Mic permission denied or unavailable; LiveKit handles its own mic error message.
+        }
+    }, [])
 
     async function setMic(call: LiveKitRoom, on: boolean) {
         setMicBusy(true)
         setMicError(null)
         try {
             await call.localParticipant.setMicrophoneEnabled(on)
+            if (on && consentRef.current) await startLocalRecorder()
         } catch (err) {
-            // Without a microphone they can still listen. If they have left meanwhile, there is nothing to say.
             if (callRef.current === call) setMicError(micProblem(err))
         }
         if (callRef.current === call) setMicBusy(false)
     }
+
+    const toggleRecordingConsent = useCallback(() => {
+        const next = !consentRef.current
+        consentRef.current = next
+        setRecordingConsent(next)
+        if (!next) {
+            void stopLocalRecorder()
+        } else if (callRef.current) {
+            void startLocalRecorder()
+        }
+    }, [startLocalRecorder, stopLocalRecorder])
+
+    const finishAndUpload = useCallback(async (clipThatOffsets: number[]) => {
+        const session = sessionRef.current
+        const recorded = await stopLocalRecorder()
+        const call = callRef.current
+        const wasLastPerson = call ? call.remoteParticipants.size === 0 : true
+        if (call) {
+            callRef.current = null
+            void call.disconnect()
+        }
+        if (!session || !recorded || recorded.durationSec < 1) {
+            return { uploaded: false, status: 'skipped' }
+        }
+
+        const markers: CallMarkerInput[] = [
+            ...clipThatOffsets.map((offsetSec) => ({ kind: 'clip_that' as const, offsetSec, intensity: 1.0 })),
+            ...recorded.spikes,
+        ]
+
+        const result = await uploadCallTrack(session.id, {
+            blob: recorded.blob,
+            startedAt: recorded.startedAt,
+            durationSec: recorded.durationSec,
+            peaks: recorded.peaks,
+            markers,
+            endSession: wasLastPerson,
+        })
+        return { uploaded: true, status: result.status }
+    }, [stopLocalRecorder])
 
     useEffect(() => {
         let cancelled = false
@@ -47,17 +219,20 @@ export function useCall(room: Room) {
         setMicError(null)
 
         async function join() {
-            const [{ url, token }, { DisconnectReason, Room: LiveKit, RoomEvent, Track }] = await Promise.all([
+            const [{ url, token, sessionId, startedAt }, { DisconnectReason, Room: LiveKit, RoomEvent, Track }] = await Promise.all([
                 api<CallToken>(`/api/rooms/${room.id}/call-token`, { method: 'POST' }),
                 import('livekit-client'),
             ])
             if (cancelled) return
+
+            sessionRef.current = { id: sessionId, startedMs: Date.parse(startedAt) || Date.now() }
 
             const call = new LiveKit()
             const speakers = new Set<HTMLMediaElement>()
             callRef.current = call
             cleanUp = () => {
                 callRef.current = null
+                void stopLocalRecorder()
                 speakers.forEach((element) => element.remove())
                 void call.disconnect()
             }
@@ -68,7 +243,8 @@ export function useCall(room: Room) {
                 setState({
                     status,
                     error: null,
-                    // Our API uses each person's own id as their LiveKit identity.
+                    sessionId,
+                    sessionStartedAt: startedAt,
                     people: [call.localParticipant, ...call.remoteParticipants.values()].map((person) => ({
                         id: person.identity,
                         name: person.name || 'Someone',
@@ -114,7 +290,6 @@ export function useCall(room: Room) {
             call.on(RoomEvent.SignalReconnecting, become('reconnecting'))
             call.on(RoomEvent.Reconnected, become('live'))
             call.on(RoomEvent.Disconnected, (reason) => {
-                // A first connection that fails lands here too, but the catch below reports that one.
                 if (cancelled || status === 'connecting') return
                 status = 'failed'
                 cleanUp()
@@ -147,12 +322,16 @@ export function useCall(room: Room) {
             cancelled = true
             cleanUp()
         }
-    }, [room.id, attempt])
+    }, [room.id, attempt, stopLocalRecorder])
 
     return {
         ...state,
         micBusy,
         micError,
+        recording,
+        recordingConsent,
+        toggleRecordingConsent,
+        finishAndUpload,
         toggleMute: () => callRef.current && void setMic(callRef.current, state.muted),
         turnOnSound: () => void callRef.current?.startAudio(),
         joinAgain: () => setAttempt(attempt + 1),

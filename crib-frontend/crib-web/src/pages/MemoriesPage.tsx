@@ -1,13 +1,18 @@
 import { Button } from '@progress/kendo-react-buttons'
+import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
 import { clock, dayLabel, nameList } from '../lib/format'
-import { play, useStore } from '../lib/store'
+import { loadClips, play, removeClip, useStore } from '../lib/store'
 import type { Memory } from '../types'
 
 export default function MemoriesPage() {
     const { memories } = useStore()
+
+    useEffect(() => {
+        void loadClips()
+    }, [])
 
     return (
         <main className="memories">
@@ -30,10 +35,11 @@ export default function MemoriesPage() {
 }
 
 function MemoryEntry({ memory }: { memory: Memory }) {
-    const { people, rooms } = useStore()
+    const { people, rooms, meId } = useStore()
     const room = rooms.find((candidate) => candidate.id === memory.roomId)
-    const speakers = [...new Set(memory.segments.map((segment) => segment.senderId))].map((id) => people[id])
+    const speakers = [...new Set(memory.segments.map((segment) => segment.senderId))].map((id) => people[id]).filter(Boolean)
     const total = memory.segments.reduce((sum, segment) => sum + segment.durationSec, 0)
+    const canDelete = memory.source === 'call' && memory.speakerIds?.includes(meId)
 
     return (
         <li className="memory">
@@ -72,6 +78,14 @@ function MemoryEntry({ memory }: { memory: Memory }) {
                     {room && <> in <Link to={`/rooms/${room.id}`}>{room.name}</Link></>}
                     {memory.source === 'call' ? ', from a call' : ''}
                     <span className="vibe">{memory.vibe}</span>
+                    {canDelete && (
+                        <>
+                            {' '}
+                            <button type="button" className="text-button" onClick={() => void removeClip(memory.id)}>
+                                Delete
+                            </button>
+                        </>
+                    )}
                 </p>
             </div>
         </li>

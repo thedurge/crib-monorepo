@@ -96,6 +96,9 @@ export type VoiceNote = {
     audioLink?: string
     // Audio ready to play in this tab.
     audioUrl?: string
+    // Optional trim bounds (seconds) when playing a clip slice from a longer call track.
+    startSec?: number
+    endSec?: number
     // Where the transcript has got to. Only saved notes have this.
     status?: 'pending' | 'done' | 'failed'
     replyToId?: string
@@ -113,6 +116,7 @@ export type Memory = {
     vibe: string
     source: 'thread' | 'call'
     createdAt: string
+    speakerIds?: string[]
     segments: VoiceNote[]
 }
 
@@ -120,4 +124,6 @@ export type Memory = {
 export type CallToken = {
     url: string
     token: string
+    sessionId: string
+    startedAt: string
 }

@@ -5,6 +5,7 @@ import { api, errorMessage } from './api'
 import { defaultBubble } from './bubbles'
 import { AS_SPOKEN, inEnglishLetters, withoutScript } from './languages'
 import { supabase } from './supabase'
+import { deleteCallClip, fetchCallClips } from './callClips'
 import { downloadAudio, fetchNotes, translateNote, uploadNote } from './voiceNotes'
 import type { NewNote } from './voiceNotes'
 import type { BubbleStyle, Invite, Member, Memory, Person, Profile, Room, RoomDetail, RoomSummary, VoiceNote } from '../types'
@@ -356,4 +357,27 @@ export function stopPlaying() {
 
 export function markHeard(noteId: string) {
     if (state.unheard.includes(noteId)) set({ unheard: state.unheard.filter((id) => id !== noteId) })
+}
+
+export async function loadClips() {
+    if (!state.ready) return
+    const meId = state.meId
+    try {
+        const clips = await fetchCallClips()
+        if (!state.ready || state.meId !== meId) return
+        const people = { ...state.people }
+        for (const clip of clips) {
+            for (const seg of clip.segments) {
+                people[seg.senderId] ??= { id: seg.senderId, name: 'Someone', bubble: defaultBubble(seg.senderId) }
+            }
+        }
+        set({ people, memories: clips })
+    } catch {
+        // Clips are optional; keep existing memories if fetch fails.
+    }
+}
+
+export async function removeClip(clipId: string) {
+    await deleteCallClip(clipId)
+    set({ memories: state.memories.filter((memory) => memory.id !== clipId) })
 }

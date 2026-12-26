@@ -56,6 +56,8 @@ builder.Services.AddHttpClient<SupabaseStorage>(client => client.Timeout = TimeS
 builder.Services.AddScoped<Pictures>();
 builder.Services.AddSingleton<TranscriptQueue>();
 builder.Services.AddHostedService<NoteTranscriber>();
+builder.Services.AddSingleton<CallClipQueue>();
+builder.Services.AddHostedService<CallClipWorker>();
 
 // Audio calls run on LiveKit. It is only asked who is on a call, so a slow answer is not worth waiting for.
 builder.Services.AddMemoryCache();

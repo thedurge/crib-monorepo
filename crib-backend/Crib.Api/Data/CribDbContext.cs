@@ -14,6 +14,10 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
     public DbSet<RoomMember> RoomMembers => Set<RoomMember>();
     public DbSet<Invite> Invites => Set<Invite>();
     public DbSet<VoiceNote> VoiceNotes => Set<VoiceNote>();
+    public DbSet<CallSession> CallSessions => Set<CallSession>();
+    public DbSet<CallTrack> CallTracks => Set<CallTrack>();
+    public DbSet<CallMarker> CallMarkers => Set<CallMarker>();
+    public DbSet<CallClip> CallClips => Set<CallClip>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -89,6 +93,47 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
                 .HasConstraintName("voice_notes_sender_id_fkey").OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(n => n.ReplyTo).WithMany().HasForeignKey(n => n.ReplyToId)
                 .HasConstraintName("voice_notes_reply_to_id_fkey").OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<CallSession>(entity =>
+        {
+            entity.Property(s => s.Status).HasMaxLength(24);
+            entity.HasIndex(s => new { s.RoomId, s.Status });
+            entity.HasOne(s => s.Room).WithMany().HasForeignKey(s => s.RoomId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CallTrack>(entity =>
+        {
+            entity.Property(t => t.Status).HasMaxLength(24);
+            entity.HasIndex(t => t.AudioPath).IsUnique();
+            entity.HasIndex(t => t.SessionId);
+            entity.HasOne(t => t.Session).WithMany(s => s.Tracks).HasForeignKey(t => t.SessionId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CallMarker>(entity =>
+        {
+            entity.Property(m => m.Kind).HasMaxLength(32);
+            entity.HasIndex(m => m.SessionId);
+            entity.HasOne(m => m.Session).WithMany(s => s.Markers).HasForeignKey(m => m.SessionId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(m => m.User).WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CallClip>(entity =>
+        {
+            entity.Property(c => c.Title).HasMaxLength(160);
+            entity.Property(c => c.Vibe).HasMaxLength(40);
+            entity.Property(c => c.HighlightType).HasMaxLength(40);
+            entity.Property(c => c.Segments).HasColumnType("jsonb").HasConversion(
+                value => JsonSerializer.Serialize(value, JsonSerializerOptions.Web),
+                json => JsonSerializer.Deserialize<List<CallClipSegment>>(json, JsonSerializerOptions.Web) ?? new List<CallClipSegment>(),
+                new ValueComparer<List<CallClipSegment>>(
+                    (a, b) => JsonSerializer.Serialize(a, JsonSerializerOptions.Web) == JsonSerializer.Serialize(b, JsonSerializerOptions.Web),
+                    value => JsonSerializer.Serialize(value, JsonSerializerOptions.Web).GetHashCode(),
+                    value => value.ToList()));
+            entity.HasIndex(c => new { c.RoomId, c.CreatedAt });
+            entity.HasOne(c => c.Session).WithMany(s => s.Clips).HasForeignKey(c => c.SessionId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(c => c.Room).WithMany().HasForeignKey(c => c.RoomId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
