@@ -100,6 +100,7 @@ public class CallClipWorker(
 
         var db = scope.ServiceProvider.GetRequiredService<CribDbContext>();
         var session = await db.CallSessions
+            .Include(s => s.Room).ThenInclude(r => r.Members)
             .Include(s => s.Tracks).ThenInclude(t => t.User)
             .Include(s => s.Markers)
             .Where(s => s.Status == CallSessionStatus.Processing)
@@ -123,22 +124,17 @@ public class CallClipWorker(
                 return true;
             }
 
-            // 1. Transcribe each participant's track separately and align to session timeline.
-            var allSegments = new List<TranscriptSegment>();
-            foreach (var track in uploadedTracks)
+            // 1. Each track is a mixed recording of the call (local mic + remote participants).
+            // Pick the longest uploaded track so we don't duplicate clips when multiple people upload.
+            var primaryTrack = uploadedTracks.OrderByDescending(t => t.DurationSec).First();
+            if (primaryTrack.Status != CallTrackStatus.Transcribed)
             {
-                if (track.Status != CallTrackStatus.Transcribed)
-                {
-                    await TranscribeTrackAsync(sarvam, storage, session, track, ct);
-                }
-
-                if (!string.IsNullOrWhiteSpace(track.SegmentsJson))
-                {
-                    var segs = JsonSerializer.Deserialize<List<TranscriptSegment>>(track.SegmentsJson, JsonSerializerOptions.Web);
-                    if (segs is not null) allSegments.AddRange(segs);
-                }
+                await TranscribeMixedTrackAsync(sarvam, storage, session, primaryTrack, ct);
             }
 
+            var allSegments = !string.IsNullOrWhiteSpace(primaryTrack.SegmentsJson)
+                ? JsonSerializer.Deserialize<List<TranscriptSegment>>(primaryTrack.SegmentsJson, JsonSerializerOptions.Web) ?? []
+                : [];
             allSegments = [.. allSegments.OrderBy(s => s.Start)];
 
             if (allSegments.Count == 0)
@@ -172,11 +168,7 @@ public class CallClipWorker(
             var selection = await sarvam.SelectClipsAsync(
                 new ClipSelectionRequest(session.Id.ToString(), allSegments, candidates, maxClips), ct);
 
-            // 4. Persist each selected clip with per-speaker audio segments trimmed to [start, end].
-            var trackByUser = uploadedTracks
-                .GroupBy(t => t.UserId)
-                .ToDictionary(g => g.Key, g => g.OrderBy(t => t.StartedAt).ToList());
-
+            // 4. Persist each selected clip using the mixed track's exact [start, end] slices.
             foreach (var picked in selection.Clips)
             {
                 var clipStart = Math.Max(0, picked.Start);
@@ -192,47 +184,45 @@ public class CallClipWorker(
 
                 foreach (var seg in matchingSegs)
                 {
-                    if (!Guid.TryParse(seg.SpeakerId, out var speakerId)) continue;
-                    if (!trackByUser.TryGetValue(speakerId, out var tracks)) continue;
-                    var track = tracks.First();
-                    var trackOffset = Math.Max(0, (track.StartedAt - session.StartedAt).TotalSeconds);
-                    var localStart = Math.Clamp(Math.Max(seg.Start, clipStart) - trackOffset, 0, track.DurationSec);
-                    var localEnd = Math.Clamp(Math.Min(seg.End, clipEnd) - trackOffset, localStart + 0.5, track.DurationSec);
+                    var speakerId = Guid.TryParse(seg.SpeakerId, out var parsed) ? parsed : primaryTrack.UserId;
+                    var localStart = Math.Clamp(Math.Max(seg.Start, clipStart), 0, primaryTrack.DurationSec);
+                    var localEnd = Math.Clamp(Math.Min(seg.End, clipEnd), localStart + 0.5, primaryTrack.DurationSec);
                     var segDur = (float)Math.Max(0.5, localEnd - localStart);
 
                     speakerIds.Add(speakerId);
                     clipSegments.Add(new CallClipSegment(
                         Id: Guid.NewGuid(),
-                        TrackId: track.Id,
+                        TrackId: primaryTrack.Id,
                         SenderId: speakerId,
-                        AudioPath: track.AudioPath,
+                        AudioPath: primaryTrack.AudioPath,
                         StartSec: localStart,
                         EndSec: localEnd,
                         DurationSec: segDur,
-                        Peaks: SlicePeaks(track.Peaks, track.DurationSec, localStart, localEnd),
-                        LanguageCode: track.LanguageCode,
+                        Peaks: SlicePeaks(primaryTrack.Peaks, primaryTrack.DurationSec, localStart, localEnd),
+                        LanguageCode: primaryTrack.LanguageCode,
                         AsSpoken: seg.Text));
                 }
 
-                // Fallback: if LLM timestamps missed segments slightly, include the first uploaded track slice.
-                if (clipSegments.Count == 0 && uploadedTracks.Count > 0)
+                if (clipSegments.Count == 0)
                 {
-                    var track = uploadedTracks[0];
-                    var localStart = Math.Clamp(clipStart, 0, Math.Max(0, track.DurationSec - 1));
-                    var localEnd = Math.Clamp(clipEnd, localStart + 1, track.DurationSec);
-                    speakerIds.Add(track.UserId);
+                    var localStart = Math.Clamp(clipStart, 0, Math.Max(0, primaryTrack.DurationSec - 1));
+                    var localEnd = Math.Clamp(clipEnd, localStart + 1, primaryTrack.DurationSec);
+                    speakerIds.Add(primaryTrack.UserId);
                     clipSegments.Add(new CallClipSegment(
                         Id: Guid.NewGuid(),
-                        TrackId: track.Id,
-                        SenderId: track.UserId,
-                        AudioPath: track.AudioPath,
+                        TrackId: primaryTrack.Id,
+                        SenderId: primaryTrack.UserId,
+                        AudioPath: primaryTrack.AudioPath,
                         StartSec: localStart,
                         EndSec: localEnd,
                         DurationSec: (float)Math.Max(1, localEnd - localStart),
-                        Peaks: SlicePeaks(track.Peaks, track.DurationSec, localStart, localEnd),
-                        LanguageCode: track.LanguageCode,
-                        AsSpoken: track.AsSpoken));
+                        Peaks: SlicePeaks(primaryTrack.Peaks, primaryTrack.DurationSec, localStart, localEnd),
+                        LanguageCode: primaryTrack.LanguageCode,
+                        AsSpoken: primaryTrack.AsSpoken));
                 }
+
+                // Ensure all session participants who uploaded tracks can also delete the clip.
+                foreach (var t in uploadedTracks) speakerIds.Add(t.UserId);
 
                 db.CallClips.Add(new CallClip
                 {
@@ -265,53 +255,50 @@ public class CallClipWorker(
         return true;
     }
 
-    private async Task TranscribeTrackAsync(
+    private async Task TranscribeMixedTrackAsync(
         ISarvamClient sarvam, SupabaseStorage storage, CallSession session, CallTrack track, CancellationToken ct)
     {
         await using var audio = await storage.DownloadAsync(track.AudioPath, ct);
         var fileName = Path.GetFileName(track.AudioPath);
         var contentType = VoiceNoteAudio.ContentTypeOf(track.AudioPath);
-        var offsetSec = Math.Max(0, (track.StartedAt - session.StartedAt).TotalSeconds);
-        var speakerId = track.UserId.ToString();
-        var speakerName = track.User?.DisplayName ?? "Someone";
+
+        // Build ordered list of real user IDs in this call/room to map diarized speaker labels ("0", "1", ...).
+        var knownUsers = session.Tracks.Select(t => t.UserId)
+            .Concat(session.Room.Members.Select(m => m.UserId))
+            .Distinct()
+            .ToList();
+        var speakerMap = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+
+        Guid MapSpeaker(string rawSpeaker)
+        {
+            if (speakerMap.TryGetValue(rawSpeaker, out var mapped)) return mapped;
+            var picked = knownUsers.Count > 0 ? knownUsers[speakerMap.Count % knownUsers.Count] : track.UserId;
+            speakerMap[rawSpeaker] = picked;
+            return picked;
+        }
+
+        var result = await sarvam.TranscribeBatchAsync(audio, fileName, contentType, withDiarization: true, cancellationToken: ct);
+        track.Transcript = result.Transcript;
+        track.LanguageCode = result.LanguageCode;
+        track.AsSpoken = await sarvam.RomanizeAsync(result.Transcript, result.LanguageCode, ct);
 
         List<TranscriptSegment> segments = [];
-        if (track.DurationSec <= QuickLimitSec)
+        if (result.Segments.Count > 0)
         {
-            var result = await sarvam.TranscribeAsync(audio, fileName, contentType, null, ct);
-            track.Transcript = result.Transcript;
-            track.LanguageCode = result.LanguageCode;
-            track.AsSpoken = await sarvam.RomanizeAsync(result.Transcript, result.LanguageCode, ct);
-
-            if (!string.IsNullOrWhiteSpace(track.AsSpoken))
+            foreach (var seg in result.Segments)
             {
-                var start = result.Words.Count > 0 ? result.Words[0].Start : 0;
-                var end = result.Words.Count > 0 ? result.Words[^1].End : track.DurationSec;
-                segments.Add(new TranscriptSegment(speakerId, speakerName, track.AsSpoken, offsetSec + start, offsetSec + Math.Max(start + 0.5, end)));
-            }
-        }
-        else
-        {
-            var result = await sarvam.TranscribeBatchAsync(audio, fileName, contentType, withDiarization: false, cancellationToken: ct);
-            track.Transcript = result.Transcript;
-            track.LanguageCode = result.LanguageCode;
-            track.AsSpoken = await sarvam.RomanizeAsync(result.Transcript, result.LanguageCode, ct);
-
-            if (result.Segments.Count > 0)
-            {
-                foreach (var seg in result.Segments)
+                var roman = await sarvam.RomanizeAsync(seg.Text, result.LanguageCode, ct);
+                if (!string.IsNullOrWhiteSpace(roman))
                 {
-                    var roman = await sarvam.RomanizeAsync(seg.Text, result.LanguageCode, ct);
-                    if (!string.IsNullOrWhiteSpace(roman))
-                    {
-                        segments.Add(new TranscriptSegment(speakerId, speakerName, roman, offsetSec + seg.Start, offsetSec + Math.Max(seg.Start + 0.5, seg.End)));
-                    }
+                    var mappedId = MapSpeaker(seg.SpeakerId).ToString();
+                    segments.Add(new TranscriptSegment(mappedId, mappedId, roman, seg.Start, Math.Max(seg.Start + 0.5, seg.End)));
                 }
             }
-            else if (!string.IsNullOrWhiteSpace(track.AsSpoken))
-            {
-                segments.Add(new TranscriptSegment(speakerId, speakerName, track.AsSpoken, offsetSec, offsetSec + track.DurationSec));
-            }
+        }
+        else if (!string.IsNullOrWhiteSpace(track.AsSpoken))
+        {
+            var id = track.UserId.ToString();
+            segments.Add(new TranscriptSegment(id, id, track.AsSpoken, 0, track.DurationSec));
         }
 
         track.SegmentsJson = JsonSerializer.Serialize(segments, JsonSerializerOptions.Web);

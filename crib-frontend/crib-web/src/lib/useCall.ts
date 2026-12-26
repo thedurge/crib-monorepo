@@ -30,6 +30,9 @@ const JOINING: CallState = {
 type LocalRecording = {
     recorder: MediaRecorder
     stream: MediaStream
+    audioCtx: AudioContext
+    mixDest: MediaStreamAudioDestinationNode
+    remoteSources: Map<string, MediaStreamAudioSourceNode>
     chunks: Blob[]
     startedAt: string
     startedMs: number
@@ -103,7 +106,32 @@ export function useCall(room: Room) {
                 return
             }
             const mimeType = pickMimeType()
-            const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+            const audioCtx = new AudioContext()
+            const mixDest = audioCtx.createMediaStreamDestination()
+            const localSource = audioCtx.createMediaStreamSource(stream)
+            const analyser = audioCtx.createAnalyser()
+            analyser.fftSize = 256
+
+            // Mix local mic + any remote LiveKit audio tracks into mixDest, and sample loudness via analyser.
+            localSource.connect(mixDest)
+            localSource.connect(analyser)
+
+            const remoteSources = new Map<string, MediaStreamAudioSourceNode>()
+            if (callRef.current) {
+                for (const participant of callRef.current.remoteParticipants.values()) {
+                    for (const pub of participant.audioTrackPublications.values()) {
+                        const mediaTrack = pub.track?.mediaStreamTrack
+                        if (mediaTrack) {
+                            const src = audioCtx.createMediaStreamSource(new MediaStream([mediaTrack]))
+                            src.connect(mixDest)
+                            src.connect(analyser)
+                            remoteSources.set(mediaTrack.id, src)
+                        }
+                    }
+                }
+            }
+
+            const recorder = mimeType ? new MediaRecorder(mixDest.stream, { mimeType }) : new MediaRecorder(mixDest.stream)
             const chunks: Blob[] = []
             const peaks: number[] = []
             const spikes: CallMarkerInput[] = []
@@ -114,12 +142,6 @@ export function useCall(room: Room) {
                 if (event.data.size > 0) chunks.push(event.data)
             }
 
-            // Sample mic loudness for waveform peaks + automatic volume_spike candidate moments.
-            const audioCtx = new AudioContext()
-            const source = audioCtx.createMediaStreamSource(stream)
-            const analyser = audioCtx.createAnalyser()
-            analyser.fftSize = 256
-            source.connect(analyser)
             const data = new Uint8Array(analyser.frequencyBinCount)
             let lastSpikeMs = 0
 
@@ -148,11 +170,13 @@ export function useCall(room: Room) {
 
             const stopAnalyser = () => {
                 clearInterval(timer)
+                remoteSources.forEach((src) => src.disconnect())
+                remoteSources.clear()
                 void audioCtx.close().catch(() => {})
             }
 
             recorder.start(1000)
-            recRef.current = { recorder, stream, chunks, startedAt, startedMs, peaks, spikes, stopAnalyser }
+            recRef.current = { recorder, stream, audioCtx, mixDest, remoteSources, chunks, startedAt, startedMs, peaks, spikes, stopAnalyser }
             setRecording(true)
         } catch {
             // Mic permission denied or unavailable; LiveKit handles its own mic error message.
@@ -265,13 +289,28 @@ export function useCall(room: Room) {
                 const element = track.attach()
                 speakers.add(element)
                 document.body.append(element)
+
+                // Also route remote audio into the live call mix so overlaps & laughter are recorded together.
+                const rec = recRef.current
+                const mediaTrack = track.mediaStreamTrack
+                if (rec && mediaTrack && !rec.remoteSources.has(mediaTrack.id)) {
+                    const src = rec.audioCtx.createMediaStreamSource(new MediaStream([mediaTrack]))
+                    src.connect(rec.mixDest)
+                    rec.remoteSources.set(mediaTrack.id, src)
+                }
             })
-            call.on(RoomEvent.TrackUnsubscribed, (track) =>
+            call.on(RoomEvent.TrackUnsubscribed, (track) => {
+                const rec = recRef.current
+                const mediaTrack = track.mediaStreamTrack
+                if (rec && mediaTrack) {
+                    rec.remoteSources.get(mediaTrack.id)?.disconnect()
+                    rec.remoteSources.delete(mediaTrack.id)
+                }
                 track.detach().forEach((element) => {
                     speakers.delete(element)
                     element.remove()
-                }),
-            )
+                })
+            })
             for (const event of [
                 RoomEvent.ParticipantConnected,
                 RoomEvent.ParticipantDisconnected,
