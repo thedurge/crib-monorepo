@@ -1,0 +1,55 @@
+
+services:
+  # .NET Backend
+  backend:
+    build:
+      context: ./crib-backend/Crib.Api
+      dockerfile: Dockerfile
+
+    container_name: crib-backend
+
+    ports:
+      - "5075:8080"
+
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+
+      # Supabase
+      Supabase__Url: ${SUPABASE_URL}
+      Supabase__PublishableKey: ${SUPABASE_PUBLISHABLE_KEY}
+      Supabase__SecretKey: ${Supabase_SecretKey}
+
+      # Database
+      ConnectionStrings__Db: ${DB_CONNECTION_STRING}
+
+      # LiveKit
+      LIVEKIT_URL: ${LIVEKIT_URL}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+
+      # Sarvam
+      SARVAM_API_KEY: ${SARVAM_API_KEY}
+
+    restart: unless-stopped
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./crib-frontend/crib-web
+      dockerfile: Dockerfile
+
+      args:
+        VITE_API_URL: ${VITE_API_URL}
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY}
+
+    container_name: crib-frontend
+
+    ports:
+      - "3000:10000"
+
+    depends_on:
+      - backend
+
+    restart: unless-stopped
