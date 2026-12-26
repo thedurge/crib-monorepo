@@ -5,8 +5,8 @@ import type { SliderHandle } from '@progress/kendo-react-inputs'
 import { useEffect, useMemo, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { clock } from '../lib/format'
-import { AS_SPOKEN, inEnglishLetters, languageName, withoutScript } from '../lib/languages'
-import { markHeard, stopPlaying, useStore } from '../lib/store'
+import { AS_SPOKEN, languageName, withoutScript, wordsIn } from '../lib/languages'
+import { markHeard, stopPlaying, translatePlaying, useStore } from '../lib/store'
 import type { NowPlaying } from '../lib/store'
 import { usePlayback } from '../lib/usePlayback'
 import type { VoiceNote } from '../types'
@@ -20,9 +20,8 @@ function transcriptFor(note: VoiceNote, lang: string): { text: string | null; hi
         if (note.status === 'done') return { text: null, hint: "We couldn't make out any words. Have a listen." }
         return { text: null, hint: "We couldn't write this one down. Have a listen." }
     }
-    if (lang === AS_SPOKEN || (note.languageCode && lang === inEnglishLetters(note.languageCode))) return { text: note.asSpoken, hint: null, lang: `${note.languageCode?.slice(0, 2)}-Latn` }
-    const translated = note.translations?.[lang]
-    if (translated) return { text: translated, hint: null, lang }
+    const text = wordsIn(note, lang)
+    if (text) return { text, hint: null, lang: lang === AS_SPOKEN ? `${note.languageCode?.slice(0, 2)}-Latn` : lang }
     return { text: note.asSpoken, hint: `No ${languageName(withoutScript(lang))} translation yet, so this is as spoken.` }
 }
 
@@ -34,7 +33,12 @@ export function Player({ item }: { item: NowPlaying }) {
     const note = segments[playback.index]
     const speaker = people[note.senderId]
     // The transcript can arrive while the note is playing, so look for a newer copy.
-    const transcript = transcriptFor(notes.find((other) => other.id === note.id) ?? note, transcriptLang)
+    const latest = notes.find((other) => other.id === note.id) ?? note
+    const transcript = transcriptFor(latest, transcriptLang)
+    const arrivedLate = !note.asSpoken && Boolean(latest.asSpoken)
+    useEffect(() => {
+        if (arrivedLate) void translatePlaying(note.id)
+    }, [arrivedLate, note.id])
 
     // Show whole words lighting up in step with the voice. Longer words take longer to say.
     const words = useMemo(() => {

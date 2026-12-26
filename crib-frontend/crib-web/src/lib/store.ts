@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { api, errorMessage } from './api'
 import { defaultBubble } from './bubbles'
-import { AS_SPOKEN, inEnglishLetters, withoutScript } from './languages'
+import { AS_SPOKEN, withoutScript, wordsIn } from './languages'
 import { supabase } from './supabase'
 import { downloadAudio, fetchNotes, translateNote, uploadNote } from './voiceNotes'
 import type { NewNote } from './voiceNotes'
@@ -288,9 +288,12 @@ export async function loadNotes() {
             people[senderId] ??= { id: senderId, name: 'Someone who left', bubble: defaultBubble(senderId) }
         }
 
-        // Keep audio this tab already has, and anything sent while we were fetching.
+        // Keep audio and translations this tab already has, and anything sent while we were fetching.
         const current = new Map(state.notes.map((note) => [note.id, note]))
-        const notes = fetched.map((note) => ({ ...note, audioUrl: current.get(note.id)?.audioUrl }))
+        const notes = fetched.map((note) => {
+            const mine = current.get(note.id)
+            return { ...note, audioUrl: mine?.audioUrl, translations: { ...mine?.translations, ...note.translations } }
+        })
         const fetchedIds = new Set(fetched.map((note) => note.id))
         const newest = fetched.at(-1)?.createdAt ?? ''
         const justSent = state.notes.filter((note) => !fetchedIds.has(note.id) && note.createdAt > newest)
@@ -323,9 +326,7 @@ async function prepare(note: VoiceNote): Promise<VoiceNote> {
     }
 
     async function translations() {
-        if (lang === AS_SPOKEN || !note.asSpoken || note.translations?.[lang]) return note.translations
-        // Spoken in that language already, and we have it in English letters.
-        if (note.languageCode && lang === inEnglishLetters(note.languageCode)) return note.translations
+        if (!note.asSpoken || wordsIn(note, lang)) return note.translations
         try {
             return { ...note.translations, [lang]: await translateNote(note.id, lang) }
         } catch {
@@ -344,10 +345,27 @@ export async function play(nowPlaying: NowPlaying) {
     set({
         notes: state.notes.map((note) => {
             const played = ready.get(note.id)
-            return played ? { ...note, audioUrl: played.audioUrl, translations: played.translations } : note
+            return played ? { ...note, audioUrl: played.audioUrl, translations: { ...note.translations, ...played.translations } } : note
         }),
         nowPlaying: { ...nowPlaying, segments },
     })
+}
+
+// For a transcript that arrived after its note started playing, when there was nothing to translate yet.
+export async function translatePlaying(noteId: string) {
+    const lang = state.transcriptLang
+    const note = state.notes.find((other) => other.id === noteId)
+    if (!note?.asSpoken || wordsIn(note, lang)) return
+    try {
+        const text = await translateNote(noteId, lang)
+        set({
+            notes: state.notes.map((other) =>
+                other.id === noteId ? { ...other, translations: { ...other.translations, [lang]: text } } : other,
+            ),
+        })
+    } catch {
+        // The player says there is no translation.
+    }
 }
 
 export function stopPlaying() {

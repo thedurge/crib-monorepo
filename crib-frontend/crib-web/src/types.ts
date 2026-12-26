@@ -101,6 +101,8 @@ export type VoiceNote = {
     replyToId?: string
     languageCode?: string | null
     // The local language written in English letters ("Kanna, saaptiya?").
+    // The same words in the language's own script.
+    transcript?: string | null
     asSpoken?: string | null
     translations?: Record<string, string>
 }

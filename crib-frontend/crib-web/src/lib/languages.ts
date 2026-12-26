@@ -1,3 +1,5 @@
+import type { VoiceNote } from '../types'
+
 // The languages a person can choose to read in.
 export const LANGUAGES = [
     { code: 'en-IN', name: 'English' },
@@ -33,3 +35,12 @@ export const TRANSCRIPT_CHOICES = LANGUAGES.flatMap(({ code, name }) =>
 
 // Our own setting, not a language code: show the words as they were said, in English letters.
 export const AS_SPOKEN = 'as-spoken'
+
+// The words of a note in the reader's language. Undefined if it still has to be translated.
+export function wordsIn(note: VoiceNote, lang: string): string | undefined {
+    if (note.languageCode && lang === note.languageCode && note.transcript) return note.transcript
+    if (lang === AS_SPOKEN || (note.languageCode && lang === inEnglishLetters(note.languageCode))) {
+        return note.asSpoken ?? undefined
+    }
+    return note.translations?.[lang]
+}

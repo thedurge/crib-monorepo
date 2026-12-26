@@ -148,8 +148,9 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
         }
         var text = string.Join(' ', parts);
 
-        note.Translations = new Dictionary<string, string>(note.Translations) { [language] = text };
-        await db.SaveChangesAsync(ct);
+        // Add just this language to the row. Saving the whole list could wipe one that someone else added meanwhile.
+        await db.Database.ExecuteSqlAsync(
+            $"update crib.voice_notes set translations = translations || jsonb_build_object({language}::text, {text}::text) where id = {id}", ct);
         return new NoteTranslationDto(text);
     }
 
@@ -163,5 +164,5 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
     private static VoiceNoteDto ToDto(VoiceNote note, Dictionary<string, string> links) => new(
         note.Id, note.RoomId, note.SenderId, note.CreatedAt, note.DurationSec, note.Peaks,
         links.GetValueOrDefault(note.AudioPath), note.ReplyToId, note.Status,
-        note.LanguageCode, note.AsSpoken, note.Translations);
+        note.LanguageCode, note.Transcript, note.AsSpoken, note.Translations);
 }
