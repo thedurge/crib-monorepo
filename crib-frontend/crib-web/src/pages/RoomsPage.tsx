@@ -1,3 +1,6 @@
+import { Button } from '@progress/kendo-react-buttons'
+import { Input } from '@progress/kendo-react-inputs'
+import { Label } from '@progress/kendo-react-labels'
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router'
 import { RoomAvatar } from '../components/RoomAvatar'
@@ -22,9 +25,9 @@ export default function RoomsPage() {
             <section className="room-list" aria-label="Your rooms">
                 <header>
                     <h1>Rooms</h1>
-                    <button type="button" className="text-button" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+                    <Button type="button" className="text-button" aria-expanded={adding} onClick={() => setAdding(!adding)}>
                         {adding ? 'Cancel' : 'New or join'}
-                    </button>
+                    </Button>
                 </header>
                 {adding && <AddRoom onDone={() => setAdding(false)} />}
                 {rooms.length === 0 && !adding && (
@@ -94,17 +97,17 @@ function AddRoom({ onDone }: { onDone: () => void }) {
     return (
         <div className="add-room">
             <form onSubmit={(event) => { event.preventDefault(); void go(() => createRoom(name.trim())) }}>
-                <label htmlFor="room-name">Start a room</label>
+                <Label editorId="room-name">Start a room</Label>
                 <div className="field-row">
-                    <input id="room-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Name it" maxLength={80} pattern=".*\S.*" required />
-                    <button type="submit" className="button" disabled={busy}>Start</button>
+                    <Input id="room-name" value={name} onChange={(event) => setName(event.value)} validityStyles={false} placeholder="Name it" maxLength={80} pattern=".*\S.*" required />
+                    <Button type="submit" className="button" disabled={busy}>Start</Button>
                 </div>
             </form>
             <form onSubmit={(event) => { event.preventDefault(); void go(() => joinRoom(code)) }}>
-                <label htmlFor="room-code">Join with a code</label>
+                <Label editorId="room-code">Join with a code</Label>
                 <div className="field-row">
-                    <input id="room-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="8 characters" maxLength={12} autoComplete="off" required />
-                    <button type="submit" className="button quiet" disabled={busy}>Join</button>
+                    <Input id="room-code" value={code} onChange={(event) => setCode(event.value)} validityStyles={false} placeholder="8 characters" maxLength={12} autoComplete="off" required />
+                    <Button type="submit" className="button quiet" disabled={busy}>Join</Button>
                 </div>
             </form>
             {error && <p className="error" role="alert">{error}</p>}

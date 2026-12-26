@@ -23,11 +23,17 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
         {
             entity.Property(p => p.DisplayName).HasMaxLength(80);
             entity.Property(p => p.PreferredLang).HasMaxLength(10);
+            entity.Property(p => p.TranscriptLang).HasMaxLength(10);
+            entity.Property(p => p.PhotoPath).HasMaxLength(120);
+            entity.Property(p => p.Bubble).HasColumnType("jsonb").HasConversion(
+                value => JsonSerializer.Serialize(value, JsonSerializerOptions.Web),
+                json => JsonSerializer.Deserialize<BubbleStyle>(json, JsonSerializerOptions.Web)!);
         });
 
         modelBuilder.Entity<Room>(entity =>
         {
             entity.Property(r => r.Name).HasMaxLength(80);
+            entity.Property(r => r.PhotoPath).HasMaxLength(120);
         });
 
         modelBuilder.Entity<RoomMember>(entity =>

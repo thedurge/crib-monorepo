@@ -1,3 +1,4 @@
+import { Button } from '@progress/kendo-react-buttons'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
@@ -74,13 +75,13 @@ function Call({ room }: { room: Room }) {
                         ))}
                     </ul>
                     <footer>
-                        <button type="button" className="button dark" aria-pressed={call.muted} disabled={!running} onClick={() => void call.toggleMute()}>
+                        <Button type="button" className="button dark" aria-pressed={call.muted} disabled={!running} onClick={() => void call.toggleMute()}>
                             <Icon name={call.muted ? 'micOff' : 'mic'} /> {call.muted ? 'Unmute' : 'Mute'}
-                        </button>
-                        <button type="button" className="button clip" disabled={!running} onClick={() => setClips([...clips, seconds])}>
+                        </Button>
+                        <Button type="button" className="button clip" disabled={!running} onClick={() => setClips([...clips, seconds])}>
                             <Icon name="clip" /> Clip that
-                        </button>
-                        <button type="button" className="button leave" onClick={hangUp}>Leave</button>
+                        </Button>
+                        <Button type="button" className="button leave" onClick={hangUp}>Leave</Button>
                     </footer>
                     <p className="call-clips" aria-live="polite">
                         {clips.length === 0

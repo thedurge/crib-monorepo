@@ -22,7 +22,7 @@ ul, ol { list-style: none; }
 h1, h2 { font-family: var(--display); font-weight: 600; line-height: 1.15; text-wrap: balance; }
 h1 { font-size: 2rem; }
 a { color: inherit; }
-button, input, select { font: inherit; color: inherit; }
+button, input { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
 button:disabled { cursor: default; opacity: .55; }
 fieldset { border: 0; min-width: 0; }
@@ -47,12 +47,24 @@ fieldset { border: 0; min-width: 0; }
 .text-button:focus-within { outline: 3px solid var(--rani); outline-offset: 2px; }
 .round { display: inline-grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--rani); color: #fff; }
 .round.small { width: 40px; height: 40px; }
-input:not([type]), input[type='email'], input[type='password'], select {
+input:not([type]), input[type='email'], input[type='password'], .select {
     width: 100%; min-height: 44px; padding: .4rem .75rem; border: 1px solid #a9b8a8; border-radius: 6px; background: #fff;
 }
 label { font-weight: 500; }
 .field-row { display: flex; gap: .5rem; margin-top: .25rem; }
 .field-row input { flex: 1; min-width: 0; }
+
+/* KendoReact parts. We don't load a Kendo theme, so these give its extra elements a shape. */
+.k-button-text, .k-avatar, .k-avatar > span { display: contents; }
+.select { position: relative; isolation: isolate; display: flex; align-items: center; min-height: 44.6px; padding: .4rem 0 .4rem calc(.75rem + 4px); line-height: normal; cursor: default; }
+.select .k-input-inner { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select .k-input-button { flex: none; display: grid; cursor: default; }
+.select .k-input-button svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.1; }
+.k-list-container { padding: .3rem; border: 1px solid #a9b8a8; border-radius: 6px; background: #fff; box-shadow: 0 6px 20px rgb(29 43 36 / .14); }
+.k-list-content { overflow-y: auto; }
+.k-list-item { padding: .35rem .5rem; border-radius: 4px; cursor: default; }
+.k-list-item:hover, .k-list-item.k-focus { background: #eef3eb; }
+.k-list-item.k-selected { background: var(--wall); font-weight: 500; }
 
 /* Pictures */
 .avatar { display: block; flex: none; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; }
@@ -71,7 +83,7 @@ label { font-weight: 500; }
 .side a:hover { background: var(--wall-deep); }
 .side a.active { background: var(--bottle); color: #fff; }
 .side .side-me { margin-top: auto; justify-content: flex-start; gap: .65rem; padding-block: .5rem; line-height: 1.2; }
-.side-me span { min-width: 0; overflow-wrap: anywhere; }
+.side-me > span { min-width: 0; overflow-wrap: anywhere; }
 .count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--marigold); color: #33240a; font-size: .82rem; font-weight: 600; line-height: 1; }
 
 /* Waveforms */
@@ -177,9 +189,12 @@ label { font-weight: 500; }
 }
 
 /* Player */
-.player { width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; background: transparent; color: #fff; overflow-y: auto; }
-.player[open] { display: grid; place-items: center; animation: grow .28s cubic-bezier(.2, .8, .3, 1); }
-.player::backdrop { background: rgb(13 27 21 / .95); animation: fade .28s; }
+.player { position: fixed; inset: 0; color: #fff; outline: 0; }
+.player .k-overlay { position: absolute; inset: 0; background: rgb(13 27 21 / .95); animation: fade .28s; }
+.player .k-dialog { position: absolute; inset: 0; overflow-y: auto; transform-origin: var(--from); animation: grow .28s cubic-bezier(.2, .8, .3, 1); }
+.player .k-dialog-titlebar { display: none; }
+.player .k-dialog-content { height: 100%; }
+.player-room { display: grid; place-items: center; min-height: 100%; }
 .player :focus-visible { outline-color: var(--marigold); }
 .player-body { width: min(720px, 100%); padding: 2rem 1.5rem; }
 .player-body h2 { margin-bottom: 2rem; font-size: 2.1rem; }
@@ -197,9 +212,11 @@ label { font-weight: 500; }
 .scrub-track { display: flex; gap: 4px; width: 100%; }
 .scrub-track span { flex-basis: 0; height: 8px; border-radius: 4px; background: rgb(255 255 255 / .25); overflow: hidden; }
 .scrub-track i { display: block; height: 100%; }
-.scrub input { position: absolute; inset: 0; width: 100%; height: 100%; appearance: none; background: none; cursor: pointer; border-radius: 6px; }
-.scrub input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
-.scrub input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; }
+.scrub .k-slider { position: absolute; inset: 0; display: flex; cursor: pointer; border-radius: 6px; }
+.scrub .k-slider:has(:focus-visible) { outline: 3px solid var(--marigold); outline-offset: 2px; }
+.scrub .k-slider-track-wrap { margin: 0 9px !important; }
+.scrub .k-slider-track { height: 100%; }
+.scrub .k-draghandle { position: absolute; top: 50%; width: 18px; height: 18px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); outline: 0; pointer-events: none; }
 .player-foot { display: flex; align-items: center; gap: 1rem; margin-top: .75rem; color: #c9d6cd; font-size: .95rem; }
 .player-foot .text-button { margin-left: auto; color: #fff; }
 .player-cast { display: flex; gap: .4rem; }
@@ -248,7 +265,7 @@ label { font-weight: 500; }
 .own-colours input { width: 44px; height: 36px; border: 1px solid #a9b8a8; border-radius: 6px; background: #fff; }
 .you-settings { display: grid; align-content: start; justify-items: start; gap: 1.5rem; }
 .you-settings > form, .you-settings > div { width: 100%; }
-.you-settings select { margin: .25rem 0 .4rem; }
+.you-settings .select { margin: .25rem 0 .4rem; }
 
 /* Signed out */
 .splash { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: .75rem; padding: 2rem; text-align: center; font-size: 1.1rem; }
@@ -273,7 +290,7 @@ label { font-weight: 500; }
     .side .wordmark { padding: 0 .5rem 0 0; font-size: 1.7rem; }
     .side a { gap: .4rem; min-height: 44px; padding: 0 .6rem; }
     .side .side-me { margin: 0 0 0 auto; padding-block: 0; }
-    .side-me span:last-child { display: none; }
+    .side-me > span:last-child { display: none; }
     .room-list { flex: 1; border-right: 0; }
     .has-room .room-list, .rooms:not(.has-room) .rooms-empty { display: none; }
     .room-back { display: grid; }

@@ -1,14 +1,21 @@
-﻿namespace Crib.Api.Models;
+﻿using Crib.Api.Data;
+
+namespace Crib.Api.Models;
 
 // DTOs are the shapes the API sends to and receives from the React app.
 // They are separate from the database entities on purpose.
 
-public record ProfileDto(Guid Id, string DisplayName, string PreferredLang);
-public record UpdateProfileRequest(string DisplayName, string PreferredLang);
+public record ProfileDto(
+    Guid Id, string DisplayName, string PreferredLang, string? TranscriptLang, BubbleStyle? Bubble, string? PhotoUrl);
+// Leave TranscriptLang out to keep it as it is.
+public record UpdateProfileRequest(string DisplayName, string PreferredLang, string? TranscriptLang = null);
+public record PhotoDto(string? PhotoUrl);
 
 public record RoomSummaryDto(Guid Id, string Name, int MemberCount, DateTimeOffset CreatedAt);
-public record MemberDto(Guid UserId, string DisplayName, string PreferredLang);
-public record RoomDetailDto(Guid Id, string Name, DateTimeOffset CreatedAt, List<MemberDto> Members);
+public record MemberDto(
+    Guid UserId, string DisplayName, string PreferredLang, BubbleStyle? Bubble, string? PhotoUrl);
+public record RoomDetailDto(
+    Guid Id, string Name, DateTimeOffset CreatedAt, string? PhotoUrl, List<MemberDto> Members);
 public record CreateRoomRequest(string Name);
 
 public record InviteDto(string Code, DateTimeOffset ExpiresAt);

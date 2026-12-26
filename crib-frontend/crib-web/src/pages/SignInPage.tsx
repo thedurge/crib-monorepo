@@ -1,3 +1,6 @@
+import { Button } from '@progress/kendo-react-buttons'
+import { Input } from '@progress/kendo-react-inputs'
+import { Label } from '@progress/kendo-react-labels'
 import { useState } from 'react'
 import { RoomAvatar } from '../components/RoomAvatar'
 import { FACES, FACES_ROOM } from '../lib/signInArt'
@@ -49,35 +52,37 @@ export default function SignInPage() {
                         void submit()
                     }}
                 >
-                    <label htmlFor="email">Email</label>
-                    <input
+                    <Label editorId="email">Email</Label>
+                    <Input
                         id="email"
                         type="email"
                         value={email}
-                        onChange={(event) => setEmail(event.target.value)}
+                        onChange={(event) => setEmail(event.value)}
+                        validityStyles={false}
                         autoComplete="email"
                         required
                     />
-                    <label htmlFor="password">Password</label>
-                    <input
+                    <Label editorId="password">Password</Label>
+                    <Input
                         id="password"
                         type="password"
                         value={password}
-                        onChange={(event) => setPassword(event.target.value)}
+                        onChange={(event) => setPassword(event.value)}
+                        validityStyles={false}
                         autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                         minLength={6}
                         required
                     />
                     {message && <p className="error" role="alert">{message}</p>}
                     {!supabaseConfigured && <p className="hint">Signing in needs the Supabase keys in .env.</p>}
-                    <button type="submit" className="button" disabled={busy || !supabaseConfigured}>
+                    <Button type="submit" className="button" disabled={busy || !supabaseConfigured}>
                         {busy ? 'Please wait' : mode === 'signup' ? 'Create account' : 'Sign in'}
-                    </button>
+                    </Button>
                 </form>
 
-                <button type="button" className="text-button" onClick={() => setMode(mode === 'signup' ? 'signin' : 'signup')}>
+                <Button type="button" className="text-button" onClick={() => setMode(mode === 'signup' ? 'signin' : 'signup')}>
                     {mode === 'signup' ? 'I already have an account' : 'I need an account'}
-                </button>
+                </Button>
             </div>
         </main>
     )

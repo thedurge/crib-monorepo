@@ -15,6 +15,12 @@
     "vite": "^8.4.5"
   },
   "dependencies": {
+    "@progress/kendo-react-buttons": "^18.1.0",
+    "@progress/kendo-react-dialogs": "^18.1.0",
+    "@progress/kendo-react-dropdowns": "^18.1.0",
+    "@progress/kendo-react-inputs": "^18.1.0",
+    "@progress/kendo-react-labels": "^18.1.0",
+    "@progress/kendo-react-layout": "^18.1.0",
     "@supabase/supabase-js": "^2.121.0",
     "livekit-client": "^2.26.3",
     "react": "^19.3.1",

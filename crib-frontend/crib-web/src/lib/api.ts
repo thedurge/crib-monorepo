@@ -4,6 +4,7 @@ const API_URL: string = import.meta.env.VITE_API_URL
 
 type RequestOptions = {
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+    // A file goes as it is. Anything else is sent as JSON.
     body?: unknown
 }
 
@@ -15,14 +16,15 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 
     const headers: Record<string, string> = {}
     if (token) headers['Authorization'] = `Bearer ${token}`
-    if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+    const file = options.body instanceof Blob ? options.body : undefined
+    if (options.body !== undefined) headers['Content-Type'] = file ? file.type : 'application/json'
 
     let response: Response
     try {
         response = await fetch(`${API_URL}${path}`, {
             method: options.method ?? 'GET',
             headers,
-            body: options.body === undefined ? undefined : JSON.stringify(options.body),
+            body: file ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
         })
     } catch {
         throw new Error('Cannot reach the API. Is it running?')
