@@ -257,6 +257,26 @@
     opacity: 0.92;
 }
 
+.tp-word {
+    transition: opacity 140ms ease, text-shadow 140ms ease;
+}
+
+.tp-line.is-active .tp-word {
+    opacity: 0.62;
+}
+
+.tp-line.is-active .tp-word.is-said {
+    opacity: 0.9;
+}
+
+.tp-line.is-active .tp-word.is-current {
+    opacity: 1;
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+}
+
 /* Compact interjection & reaction pills */
 .tp-row-pill {
     align-items: center;

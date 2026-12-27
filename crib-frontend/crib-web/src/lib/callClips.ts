@@ -69,6 +69,7 @@ type ApiClip = {
     speakerIds: string[]
     createdAt: string
     segments: ApiClipSegment[]
+    savedToRoomIds?: string[]
 }
 
 export async function fetchCallClips(): Promise<Memory[]> {
@@ -82,6 +83,7 @@ export async function fetchCallClips(): Promise<Memory[]> {
         source: 'call',
         createdAt: new Date(clip.createdAt).toISOString(),
         speakerIds: clip.speakerIds,
+        savedToRoomIds: clip.savedToRoomIds ?? [],
         segments: clip.segments.map((seg) => ({
             id: seg.id,
             roomId: clip.roomId,
@@ -107,4 +109,12 @@ export async function translateClipSegment(clipId: string, segmentId: string, la
 
 export async function deleteCallClip(clipId: string): Promise<void> {
     await api(`/api/clips/${clipId}`, { method: 'DELETE' })
+}
+
+export async function saveClipToRoom(clipId: string, roomId: string): Promise<void> {
+    await api<undefined>(`/api/clips/${clipId}/rooms/${roomId}`, { method: 'POST' })
+}
+
+export async function unsaveClipFromRoom(clipId: string, roomId: string): Promise<void> {
+    await api<undefined>(`/api/clips/${clipId}/rooms/${roomId}`, { method: 'DELETE' })
 }

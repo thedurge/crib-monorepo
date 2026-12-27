@@ -7,7 +7,7 @@ import { defaultBubble } from './bubbles'
 import { AS_SPOKEN, inEnglishLetters, withoutScript } from './languages'
 import { MOCK_MEMORIES, MOCK_PEOPLE, MOCK_ROOMS, MOCK_VOICE_NOTES } from './mockData'
 import { supabase } from './supabase'
-import { deleteCallClip, fetchCallClips, translateClipSegment } from './callClips'
+import { deleteCallClip, fetchCallClips, saveClipToRoom, translateClipSegment, unsaveClipFromRoom } from './callClips'
 import { downloadAudio, fetchNotes, fetchRoomNotes, markNoteHeard, translateNote, uploadNote } from './voiceNotes'
 import type { NewNote } from './voiceNotes'
 import type { BubbleStyle, CdPlayerSkinId, Invite, Member, Memory, Person, Profile, ReactionEvent, Room, RoomDetail, RoomSummary, Turn, VoiceNote } from '../types'
@@ -600,4 +600,27 @@ export async function loadClips() {
 export async function removeClip(clipId: string) {
     await deleteCallClip(clipId)
     set({ memories: state.memories.filter((memory) => memory.id !== clipId) })
+}
+
+export async function setMemorySavedInRoom(memoryId: string, roomId: string, saved: boolean) {
+    const prevMemories = state.memories
+    set({
+        memories: state.memories.map((memory) => {
+            if (memory.id !== memoryId) return memory
+            const current = memory.savedToRoomIds ?? []
+            const next = saved
+                ? current.includes(roomId)
+                    ? current
+                    : [...current, roomId]
+                : current.filter((id) => id !== roomId)
+            return { ...memory, savedToRoomIds: next }
+        }),
+    })
+    if (state.demo) return
+    try {
+        if (saved) await saveClipToRoom(memoryId, roomId)
+        else await unsaveClipFromRoom(memoryId, roomId)
+    } catch {
+        set({ memories: prevMemories })
+    }
 }

@@ -23,6 +23,33 @@ namespace Crib.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Crib.Api.Data.RoomSavedClip", b =>
+                {
+                    b.HasOne("Crib.Api.Data.CallClip", "Clip")
+                        .WithMany("SavedInRooms")
+                        .HasForeignKey("ClipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Room", "Room")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Profile", "SavedByUser")
+                        .WithMany()
+                        .HasForeignKey("SavedByUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Clip");
+
+                    b.Navigation("Room");
+
+                    b.Navigation("SavedByUser");
+                });
+
             modelBuilder.Entity("Crib.Api.Data.CallClip", b =>
                 {
                     b.Property<Guid>("Id")
@@ -389,6 +416,29 @@ namespace Crib.Api.Migrations
                     b.ToTable("voice_notes", "crib");
                 });
 
+            modelBuilder.Entity("Crib.Api.Data.RoomSavedClip", b =>
+                {
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SavedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RoomId", "ClipId");
+
+                    b.HasIndex("ClipId");
+
+                    b.HasIndex("SavedByUserId");
+
+                    b.ToTable("RoomSavedClips", "crib");
+                });
+
             modelBuilder.Entity("Crib.Api.Data.VoiceNoteRead", b =>
                 {
                     b.Property<Guid>("NoteId")
@@ -405,6 +455,33 @@ namespace Crib.Api.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("VoiceNoteReads", "crib");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.RoomSavedClip", b =>
+                {
+                    b.HasOne("Crib.Api.Data.CallClip", "Clip")
+                        .WithMany("SavedInRooms")
+                        .HasForeignKey("ClipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Room", "Room")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Profile", "SavedByUser")
+                        .WithMany()
+                        .HasForeignKey("SavedByUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Clip");
+
+                    b.Navigation("Room");
+
+                    b.Navigation("SavedByUser");
                 });
 
             modelBuilder.Entity("Crib.Api.Data.CallClip", b =>
@@ -532,6 +609,29 @@ namespace Crib.Api.Migrations
                     b.Navigation("Room");
 
                     b.Navigation("Sender");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.RoomSavedClip", b =>
+                {
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SavedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RoomId", "ClipId");
+
+                    b.HasIndex("ClipId");
+
+                    b.HasIndex("SavedByUserId");
+
+                    b.ToTable("RoomSavedClips", "crib");
                 });
 
             modelBuilder.Entity("Crib.Api.Data.VoiceNoteRead", b =>

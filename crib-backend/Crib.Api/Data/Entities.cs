@@ -185,6 +185,20 @@ public class CallClip
 
     public CallSession Session { get; set; } = null!;
     public Room Room { get; set; } = null!;
+    public List<RoomSavedClip> SavedInRooms { get; set; } = [];
+}
+
+// Records that a clip/memory has been saved/shared to a room for all its members.
+public class RoomSavedClip
+{
+    public Guid RoomId { get; set; }
+    public Guid ClipId { get; set; }
+    public Guid SavedByUserId { get; set; }
+    public DateTimeOffset SavedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public Room Room { get; set; } = null!;
+    public CallClip Clip { get; set; } = null!;
+    public Profile SavedByUser { get; set; } = null!;
 }
 
 public record CallClipSegment(

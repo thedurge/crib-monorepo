@@ -1,3 +1,4 @@
+import { AS_SPOKEN, inEnglishLetters } from '../../lib/languages'
 import { suppressLaughTokens } from '../../lib/laughter'
 import type { ReactionEvent, ReactionKind, Turn, VoiceNote, Word } from '../../types'
 
@@ -16,6 +17,7 @@ export type BubbleItem = {
     side: 'left' | 'right'
     start: number
     end: number
+    lang?: string
     lines: BubbleLine[]
 }
 
@@ -52,6 +54,7 @@ type RawTurn = {
     speakerId: string
     start: number
     end: number
+    lang?: string
     words: Word[]
     isInterjection?: boolean
     reaction?: ReactionEvent
@@ -70,22 +73,55 @@ function synthesizeWords(text: string, start: number, end: number): Word[] {
         .filter(Boolean)
     if (tokens.length === 0) return []
     const duration = Math.max(0.2, end - start)
-    const step = duration / tokens.length
-    return tokens.map((token, idx) => ({
-        text: token,
-        start: Number((start + idx * step).toFixed(3)),
-        end: Number((start + (idx + 1) * step).toFixed(3)),
-    }))
+    const weights = tokens.map((token) => token.length + 1.6)
+    const totalWeight = weights.reduce((sum, w) => sum + w, 0)
+    let cursor = 0
+    return tokens.map((token, idx) => {
+        const wStart = start + (cursor / totalWeight) * duration
+        cursor += weights[idx]
+        const wEnd = start + (cursor / totalWeight) * duration
+        return {
+            text: token,
+            start: Number(wStart.toFixed(3)),
+            end: Number(wEnd.toFixed(3)),
+        }
+    })
 }
 
-function segmentFallbackText(seg: VoiceNote): string {
-    if (seg.asSpoken && seg.asSpoken.trim()) return seg.asSpoken.trim()
-    if (seg.translations) {
-        for (const val of Object.values(seg.translations)) {
-            if (val && val.trim()) return val.trim()
+function resolveSegmentTranscript(
+    seg: VoiceNote,
+    transcriptLang?: string,
+): { text: string; isOriginal: boolean; lang?: string } {
+    const lang = transcriptLang ?? AS_SPOKEN
+    const asSpoken = seg.asSpoken?.trim() ?? ''
+
+    if (asSpoken) {
+        if (lang === AS_SPOKEN || (seg.languageCode && lang === inEnglishLetters(seg.languageCode))) {
+            return {
+                text: asSpoken,
+                isOriginal: true,
+                lang: seg.languageCode ? `${seg.languageCode.slice(0, 2)}-Latn` : undefined,
+            }
+        }
+        const translated = seg.translations?.[lang]?.trim()
+        if (translated) {
+            return { text: translated, isOriginal: false, lang }
+        }
+        return {
+            text: asSpoken,
+            isOriginal: true,
+            lang: seg.languageCode ? `${seg.languageCode.slice(0, 2)}-Latn` : undefined,
         }
     }
-    return ''
+
+    if (seg.translations) {
+        const preferred = lang !== AS_SPOKEN ? seg.translations[lang]?.trim() : undefined
+        if (preferred) return { text: preferred, isOriginal: false, lang }
+        for (const [code, val] of Object.entries(seg.translations)) {
+            if (val && val.trim()) return { text: val.trim(), isOriginal: false, lang: code }
+        }
+    }
+    return { text: '', isOriginal: true }
 }
 
 function wrapWordsIntoLines(words: Word[], bubbleId: string): BubbleLine[] {
@@ -144,8 +180,13 @@ function extractRawTurns(
     segments: VoiceNote[],
     turns: Turn[] | undefined,
     reactions: ReactionEvent[],
+    transcriptLang?: string,
 ): RawTurn[] {
-    if (turns && turns.length > 0) {
+    const wantsTranslation =
+        Boolean(transcriptLang && transcriptLang !== AS_SPOKEN) &&
+        segments.some((seg) => !resolveSegmentTranscript(seg, transcriptLang).isOriginal)
+
+    if (turns && turns.length > 0 && !wantsTranslation) {
         return turns.map((t) => {
             const baseWords =
                 t.words && t.words.length > 0
@@ -171,8 +212,9 @@ function extractRawTurns(
 
     for (const seg of segments) {
         const segDur = Math.max(0, seg.durationSec || 0)
+        const resolved = resolveSegmentTranscript(seg, transcriptLang)
 
-        if (seg.turns && seg.turns.length > 0) {
+        if (seg.turns && seg.turns.length > 0 && resolved.isOriginal) {
             for (const t of seg.turns) {
                 const start = offset + t.start
                 const end = offset + t.end
@@ -192,6 +234,7 @@ function extractRawTurns(
                     speakerId: t.speakerId,
                     start,
                     end,
+                    lang: resolved.lang,
                     words: visibleWords,
                     isInterjection: t.isInterjection,
                     reaction: t.reaction
@@ -204,14 +247,21 @@ function extractRawTurns(
                 })
             }
         } else {
-            const baseWords =
-                seg.words && seg.words.length > 0
-                    ? seg.words.map((w) => ({
-                          ...w,
-                          start: offset + w.start,
-                          end: offset + w.end,
-                      }))
-                    : synthesizeWords(segmentFallbackText(seg), offset, offset + segDur)
+            const hasRealWords = Boolean(seg.words && seg.words.length > 0)
+            let baseWords: Word[]
+            if (resolved.isOriginal && hasRealWords) {
+                baseWords = seg.words!.map((w) => ({
+                    ...w,
+                    start: offset + w.start,
+                    end: offset + w.end,
+                }))
+            } else {
+                const speechStart = hasRealWords ? offset + seg.words![0].start : offset
+                const speechEnd = hasRealWords
+                    ? offset + seg.words![seg.words!.length - 1].end
+                    : offset + segDur
+                baseWords = synthesizeWords(resolved.text, speechStart, Math.max(speechStart + 0.2, speechEnd))
+            }
             const visibleWords = suppressLaughTokens(baseWords, reactions).filter(
                 (w) => !w.suppressed && w.text.trim().length > 0,
             )
@@ -221,6 +271,7 @@ function extractRawTurns(
                     speakerId: seg.senderId,
                     start: visibleWords[0].start,
                     end: visibleWords[visibleWords.length - 1].end,
+                    lang: resolved.lang,
                     words: visibleWords,
                 })
             }
@@ -268,9 +319,12 @@ export function buildConversationItems(
     segments: VoiceNote[],
     turns?: Turn[],
     reactions?: ReactionEvent[],
+    transcriptLang?: string,
 ): ConversationItem[] {
     const collectedReactions = collectReactions(segments, reactions)
-    const rawTurns = extractRawTurns(segments, turns, collectedReactions).sort((a, b) => a.start - b.start)
+    const rawTurns = extractRawTurns(segments, turns, collectedReactions, transcriptLang).sort(
+        (a, b) => a.start - b.start,
+    )
 
     const items: ConversationItem[] = []
     const speakerSideMap = new Map<string, 'left' | 'right'>()
@@ -370,6 +424,7 @@ export function buildConversationItems(
                     side,
                     start: reindexedLines[0].start,
                     end: reindexedLines[reindexedLines.length - 1].end,
+                    lang: turn.lang,
                     lines: reindexedLines,
                 })
                 chunkIndex += 1

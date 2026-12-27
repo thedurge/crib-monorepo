@@ -20,6 +20,7 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
     public DbSet<CallTrack> CallTracks => Set<CallTrack>();
     public DbSet<CallMarker> CallMarkers => Set<CallMarker>();
     public DbSet<CallClip> CallClips => Set<CallClip>();
+    public DbSet<RoomSavedClip> RoomSavedClips => Set<RoomSavedClip>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -152,6 +153,15 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
             entity.HasIndex(c => new { c.RoomId, c.CreatedAt });
             entity.HasOne(c => c.Session).WithMany(s => s.Clips).HasForeignKey(c => c.SessionId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(c => c.Room).WithMany().HasForeignKey(c => c.RoomId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RoomSavedClip>(entity =>
+        {
+            entity.HasKey(s => new { s.RoomId, s.ClipId });
+            entity.HasIndex(s => s.ClipId);
+            entity.HasOne(s => s.Room).WithMany().HasForeignKey(s => s.RoomId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(s => s.Clip).WithMany(c => c.SavedInRooms).HasForeignKey(s => s.ClipId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(s => s.SavedByUser).WithMany().HasForeignKey(s => s.SavedByUserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

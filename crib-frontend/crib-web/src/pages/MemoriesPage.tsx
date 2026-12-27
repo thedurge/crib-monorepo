@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { MemoriesGrid } from '../components/layout'
-import { loadClips, play, useStore } from '../lib/store'
+import { loadClips, play, setMemorySavedInRoom, useStore } from '../lib/store'
 import type { Memory } from '../types'
 
 export default function MemoriesPage() {
@@ -46,6 +46,7 @@ export default function MemoriesPage() {
                     activeMemoryId={nowPlaying?.kind === 'memory' ? (nowPlaying.id ?? null) : null}
                     playing={isPlaying}
                     onSelectMemory={handleSelectMemory}
+                    onSaveToRoom={(memoryId, roomId, saved) => void setMemorySavedInRoom(memoryId, roomId, saved)}
                 />
             )}
         </main>

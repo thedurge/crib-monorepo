@@ -1,4 +1,4 @@
-import { type MutableRefObject, type ReactElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type MutableRefObject, type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation, useOutlet } from 'react-router'
 import {
     markHeard,
@@ -38,8 +38,13 @@ function PlaybackController({
     item: NowPlaying
     toggleRef: MutableRefObject<(() => void) | null>
 }) {
-    const { people } = useStore()
+    const { people, transcriptLang, notes } = useStore()
     const playback = usePlayback(item.segments)
+
+    const liveSegments = useMemo(
+        () => item.segments.map((seg) => notes.find((other) => other.id === seg.id) ?? seg),
+        [item.segments, notes],
+    )
 
     toggleRef.current = playback.toggle
 
@@ -64,9 +69,10 @@ function PlaybackController({
     return (
         <TranscriptPlayer
             title={item.title}
-            segments={item.segments}
+            segments={liveSegments}
             turns={item.turns}
             reactions={item.reactions}
+            transcriptLang={transcriptLang}
             people={people}
             position={playback.position}
             total={playback.total}

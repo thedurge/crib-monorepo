@@ -10,7 +10,7 @@ import { RoomAvatar } from '../components/RoomAvatar'
 import { RoomSavedMemories } from '../components/layout'
 import { errorMessage } from '../lib/api'
 import { dayLabel, nameList } from '../lib/format'
-import { createInvite, leaveRoom, loadClips, loadRoomNotes, play, refreshRoom, setRoomPhoto, useStore } from '../lib/store'
+import { createInvite, leaveRoom, loadClips, loadRoomNotes, play, refreshRoom, setMemorySavedInRoom, setRoomPhoto, useStore } from '../lib/store'
 import { useWhoIsOnCall } from '../lib/useWhoIsOnCall'
 import type { Invite, Memory, Room, VoiceNote } from '../types'
 
@@ -250,6 +250,7 @@ function RoomDetails({ room, demoSearch, onClose }: { room: Room; demoSearch: st
                         y: rect ? rect.y + rect.height / 2 : 0,
                     })
                 }}
+                onUnsaveMemory={(memoryId, roomId) => void setMemorySavedInRoom(memoryId, roomId, false)}
             />
 
             <div style={{ marginTop: 16 }}>

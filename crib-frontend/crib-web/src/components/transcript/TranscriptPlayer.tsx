@@ -11,6 +11,7 @@ export type TranscriptPlayerProps = {
     segments: VoiceNote[]
     turns?: Turn[]
     reactions?: ReactionEvent[]
+    transcriptLang?: string
     people: Record<string, Person>
     position: number
     total: number
@@ -74,6 +75,7 @@ export function TranscriptPlayer({
     segments,
     turns,
     reactions,
+    transcriptLang,
     people,
     position,
     total,
@@ -86,8 +88,8 @@ export function TranscriptPlayer({
     const itemRefs = useRef<Map<string, HTMLElement>>(new Map())
 
     const items = useMemo(
-        () => buildConversationItems(segments, turns, reactions),
-        [segments, turns, reactions],
+        () => buildConversationItems(segments, turns, reactions, transcriptLang),
+        [segments, turns, reactions, transcriptLang],
     )
 
     const focusTargets = useMemo(() => collectFocusTargets(items), [items])
@@ -215,9 +217,21 @@ export function TranscriptPlayer({
                                                 className="tp-bubble"
                                                 style={bubbleVars(person.bubble)}
                                                 data-pattern={person.bubble.pattern}
+                                                lang={item.lang}
                                             >
                                                 {item.lines.map((line) => {
                                                     const isActive = activeId === line.id
+                                                    let activeWordIdx = -1
+                                                    if (isActive && line.words.length > 0) {
+                                                        activeWordIdx = 0
+                                                        for (let wi = 0; wi < line.words.length; wi++) {
+                                                            if (position >= line.words[wi].start - 0.02) {
+                                                                activeWordIdx = wi
+                                                            } else {
+                                                                break
+                                                            }
+                                                        }
+                                                    }
                                                     return (
                                                         <button
                                                             key={line.id}
@@ -228,7 +242,27 @@ export function TranscriptPlayer({
                                                             }`}
                                                             onClick={() => onSeek(line.start)}
                                                         >
-                                                            {line.text}
+                                                            {line.words.length > 0
+                                                                ? line.words.map((w, wi) => {
+                                                                      const isCurrent = isActive && wi === activeWordIdx
+                                                                      const isSaid = isActive && wi < activeWordIdx
+                                                                      return (
+                                                                          <span
+                                                                              key={`${line.id}-w${wi}`}
+                                                                              className={`tp-word${
+                                                                                  isCurrent
+                                                                                      ? ' is-current'
+                                                                                      : isSaid
+                                                                                        ? ' is-said'
+                                                                                        : ''
+                                                                              }`}
+                                                                          >
+                                                                              {w.text}
+                                                                              {wi < line.words.length - 1 ? ' ' : ''}
+                                                                          </span>
+                                                                      )
+                                                                  })
+                                                                : line.text}
                                                         </button>
                                                     )
                                                 })}

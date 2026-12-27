@@ -35,7 +35,8 @@ public record CallClipSegmentDto(
 public record CallClipDto(
     Guid Id, Guid SessionId, Guid RoomId, string Title, string Reason, string Vibe,
     string HighlightType, double Score, double StartSec, double EndSec,
-    Guid[] SpeakerIds, DateTimeOffset CreatedAt, List<CallClipSegmentDto> Segments);
+    Guid[] SpeakerIds, DateTimeOffset CreatedAt, List<CallClipSegmentDto> Segments,
+    List<Guid> SavedToRoomIds);
 
 public record StartNoteRequest(string ContentType, float DurationSec, float[] Peaks, Guid? ReplyToId);
 public record NoteUploadDto(Guid Id, string Path, string Token);
