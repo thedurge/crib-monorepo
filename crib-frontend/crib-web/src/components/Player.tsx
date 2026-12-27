@@ -14,16 +14,18 @@ import { Avatar } from './Avatar'
 import { Icon } from './Icon'
 import { SpeechBubble } from './SpeechBubble'
 
-function transcriptFor(note: VoiceNote, lang: string): { text: string | null; hint: string | null; lang?: string } {
+function transcriptFor(note: VoiceNote, lang: string): { text: string | null; hint: string | null; lang?: string; isOriginal: boolean } {
     if (!note.asSpoken) {
-        if (note.status === 'pending') return { text: null, hint: 'Still writing this one down. Have a listen.' }
-        if (note.status === 'done') return { text: null, hint: "We couldn't make out any words. Have a listen." }
-        return { text: null, hint: "We couldn't write this one down. Have a listen." }
+        if (note.status === 'pending') return { text: null, hint: 'Still writing this one down. Have a listen.', isOriginal: false }
+        if (note.status === 'done') return { text: null, hint: "We couldn't make out any words. Have a listen.", isOriginal: false }
+        return { text: null, hint: "We couldn't write this one down. Have a listen.", isOriginal: false }
     }
-    if (lang === AS_SPOKEN || (note.languageCode && lang === inEnglishLetters(note.languageCode))) return { text: note.asSpoken, hint: null, lang: `${note.languageCode?.slice(0, 2)}-Latn` }
+    if (lang === AS_SPOKEN || (note.languageCode && lang === inEnglishLetters(note.languageCode))) {
+        return { text: note.asSpoken, hint: null, lang: `${note.languageCode?.slice(0, 2)}-Latn`, isOriginal: true }
+    }
     const translated = note.translations?.[lang]
-    if (translated) return { text: translated, hint: null, lang }
-    return { text: note.asSpoken, hint: `No ${languageName(withoutScript(lang))} translation yet, so this is as spoken.` }
+    if (translated) return { text: translated, hint: null, lang, isOriginal: false }
+    return { text: note.asSpoken, hint: `No ${languageName(withoutScript(lang))} translation yet, so this is as spoken.`, isOriginal: true }
 }
 
 export function Player({ item }: { item: NowPlaying }) {
@@ -34,11 +36,23 @@ export function Player({ item }: { item: NowPlaying }) {
     const note = segments[playback.index]
     const speaker = people[note.senderId]
     // The transcript can arrive while the note is playing, so look for a newer copy.
-    const transcript = transcriptFor(notes.find((other) => other.id === note.id) ?? note, transcriptLang)
+    const currentNote = notes.find((other) => other.id === note.id) ?? note
+    const transcript = transcriptFor(currentNote, transcriptLang)
+    const noteWords = transcript.isOriginal && currentNote.words && currentNote.words.length > 0 ? currentNote.words : null
 
-    // Show whole words lighting up in step with the voice. Longer words take longer to say.
+    // Show whole words lighting up in step with the voice.
+    // Use real Sarvam word-level timestamps when available for the original transcript;
+    // otherwise fall back to character-length estimation.
     const words = useMemo(() => {
         const list = transcript.text?.split(' ') ?? []
+        if (noteWords && list.length > 0) {
+            return list.map((word, i) => {
+                const idx = noteWords.length === list.length
+                    ? i
+                    : Math.min(noteWords.length - 1, Math.floor((i / list.length) * noteWords.length))
+                return { word, startsAt: noteWords[idx].start }
+            })
+        }
         const totalWeight = list.reduce((sum, word) => sum + word.length + 1, 0)
         let sum = 0
         return list.map((word) => {
@@ -46,8 +60,8 @@ export function Player({ item }: { item: NowPlaying }) {
             sum += word.length + 1
             return { word, startsAt }
         })
-    }, [transcript.text])
-    const progress = playback.elapsed / note.durationSec
+    }, [transcript.text, noteWords])
+    const cursor = noteWords ? playback.elapsed : playback.elapsed / note.durationSec
 
     const cast = [...new Set(segments.map((segment) => segment.senderId))]
 
@@ -89,7 +103,7 @@ export function Player({ item }: { item: NowPlaying }) {
                             {transcript.text ? (
                                 <p className="player-words" lang={transcript.lang}>
                                     {words.map(({ word, startsAt }, i) => (
-                                        <span key={i} className={startsAt <= progress ? 'said' : undefined}>
+                                        <span key={i} className={startsAt <= cursor ? 'said' : undefined}>
                                             {word}{' '}
                                         </span>
                                     ))}

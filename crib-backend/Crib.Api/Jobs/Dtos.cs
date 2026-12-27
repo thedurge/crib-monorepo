@@ -43,4 +43,6 @@ public record NoteTranslationDto(string Text);
 public record VoiceNoteDto(
     Guid Id, Guid RoomId, Guid SenderId, DateTimeOffset CreatedAt, float DurationSec, float[] Peaks,
     string? AudioUrl, Guid? ReplyToId, string Status,
-    string? LanguageCode, string? AsSpoken, Dictionary<string, string> Translations);
+    string? LanguageCode, string? AsSpoken, Dictionary<string, string> Translations,
+    bool IsHeard,
+    List<WordTimestamp>? Words = null);

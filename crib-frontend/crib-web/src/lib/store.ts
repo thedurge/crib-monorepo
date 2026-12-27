@@ -6,7 +6,7 @@ import { defaultBubble } from './bubbles'
 import { AS_SPOKEN, inEnglishLetters, withoutScript } from './languages'
 import { supabase } from './supabase'
 import { deleteCallClip, fetchCallClips, translateClipSegment } from './callClips'
-import { downloadAudio, fetchNotes, translateNote, uploadNote } from './voiceNotes'
+import { downloadAudio, fetchNotes, markNoteHeard, translateNote, uploadNote } from './voiceNotes'
 import type { NewNote } from './voiceNotes'
 import type { BubbleStyle, Invite, Member, Memory, Person, Profile, Room, RoomDetail, RoomSummary, VoiceNote } from '../types'
 
@@ -295,7 +295,10 @@ export async function loadNotes() {
         const fetchedIds = new Set(fetched.map((note) => note.id))
         const newest = fetched.at(-1)?.createdAt ?? ''
         const justSent = state.notes.filter((note) => !fetchedIds.has(note.id) && note.createdAt > newest)
-        set({ people, notes: [...notes, ...justSent], notesError: null })
+        const unheard = fetched
+            .filter((note) => !note.isHeard && note.senderId !== meId)
+            .map((note) => note.id)
+        set({ people, notes: [...notes, ...justSent], unheard, notesError: null })
     } catch (err) {
         if (state.meId === meId) set({ notesError: errorMessage(err) })
     }
@@ -366,7 +369,14 @@ export function stopPlaying() {
 }
 
 export function markHeard(noteId: string) {
-    if (state.unheard.includes(noteId)) set({ unheard: state.unheard.filter((id) => id !== noteId) })
+    if (!state.unheard.includes(noteId)) return
+    set({
+        unheard: state.unheard.filter((id) => id !== noteId),
+        notes: state.notes.map((note) => (note.id === noteId ? { ...note, isHeard: true } : note)),
+    })
+    void markNoteHeard(noteId).catch(() => {
+        // Best-effort; next loadNotes() will reconcile with the server.
+    })
 }
 
 export async function loadClips() {

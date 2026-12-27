@@ -30,6 +30,7 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
     [HttpGet("notes")]
     public async Task<List<VoiceNoteDto>> GetMyNotes(CancellationToken ct)
     {
+        var userId = User.GetSupabaseUserId();
         var notes = await MyNotes()
             .AsNoTracking()
             .Where(n => n.Status != VoiceNoteStatus.Uploading)
@@ -38,8 +39,15 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
             .ToListAsync(ct);
         notes.Reverse();
 
+        var noteIds = notes.Select(n => n.Id).ToList();
+        var heardIds = await db.VoiceNoteReads
+            .AsNoTracking()
+            .Where(r => r.UserId == userId && noteIds.Contains(r.NoteId))
+            .Select(r => r.NoteId)
+            .ToHashSetAsync(ct);
+
         var links = await storage.CreateLinksAsync([.. notes.Select(n => n.AudioPath)], LinkLifetime, ct);
-        return [.. notes.Select(n => ToDto(n, links))];
+        return [.. notes.Select(n => ToDto(n, links, isHeard: n.SenderId == userId || heardIds.Contains(n.Id)))];
     }
 
     // POST /api/rooms/{roomId}/notes: start sending a note.
@@ -112,7 +120,40 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
         }
 
         var links = await storage.CreateLinksAsync([note.AudioPath], LinkLifetime, ct);
-        return ToDto(note, links);
+        return ToDto(note, links, isHeard: true);
+    }
+
+    // POST /api/notes/{id}/heard: record that the authenticated user has heard this note (idempotent).
+    [HttpPost("notes/{id:guid}/heard")]
+    public async Task<IActionResult> MarkHeard(Guid id, CancellationToken ct)
+    {
+        var userId = User.GetSupabaseUserId();
+        if (!await MyNotes().AnyAsync(n => n.Id == id && n.Status != VoiceNoteStatus.Uploading, ct))
+        {
+            return NotFound(new { message = "Voice note not found." });
+        }
+
+        var alreadyHeard = await db.VoiceNoteReads
+            .AnyAsync(r => r.NoteId == id && r.UserId == userId, ct);
+        if (!alreadyHeard)
+        {
+            db.VoiceNoteReads.Add(new VoiceNoteRead
+            {
+                NoteId = id,
+                UserId = userId,
+                HeardAt = DateTimeOffset.UtcNow,
+            });
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // Concurrent request already recorded this read; treat as idempotent.
+            }
+        }
+
+        return NoContent();
     }
 
     // POST /api/notes/{id}/translations/{language}: translated once, then remembered.
@@ -160,8 +201,8 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
         return db.VoiceNotes.Where(n => n.Room.Members.Any(m => m.UserId == userId));
     }
 
-    private static VoiceNoteDto ToDto(VoiceNote note, Dictionary<string, string> links) => new(
+    private static VoiceNoteDto ToDto(VoiceNote note, Dictionary<string, string> links, bool isHeard) => new(
         note.Id, note.RoomId, note.SenderId, note.CreatedAt, note.DurationSec, note.Peaks,
         links.GetValueOrDefault(note.AudioPath), note.ReplyToId, note.Status,
-        note.LanguageCode, note.AsSpoken, note.Translations);
+        note.LanguageCode, note.AsSpoken, note.Translations, isHeard, note.Words);
 }

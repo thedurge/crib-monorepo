@@ -1,4 +1,6 @@
-﻿namespace Crib.Api.Data;
+﻿using Crib.Api.Models;
+
+namespace Crib.Api.Data;
 
 // One row per person. The Id is the same id Supabase Auth gave the user.
 public class Profile
@@ -68,6 +70,8 @@ public class VoiceNote
     public string? AsSpoken { get; set; }
     // Language code to text, filled in as people ask for each language.
     public Dictionary<string, string> Translations { get; set; } = [];
+    // Word-level timestamps from Sarvam STT, stored as JSONB.
+    public List<WordTimestamp>? Words { get; set; }
 
     public Room Room { get; set; } = null!;
     public Profile Sender { get; set; } = null!;
@@ -80,6 +84,17 @@ public static class VoiceNoteStatus
     public const string Pending = "pending";     // Sent, waiting for its transcript.
     public const string Done = "done";
     public const string Failed = "failed";       // Still plays, but has no transcript.
+}
+
+// Records that a user has heard a voice note.
+public class VoiceNoteRead
+{
+    public Guid NoteId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTimeOffset HeardAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public VoiceNote Note { get; set; } = null!;
+    public Profile User { get; set; } = null!;
 }
 
 // One live audio call in a room. Tracks and markers belong to it; once it ends, the AI picks clips.

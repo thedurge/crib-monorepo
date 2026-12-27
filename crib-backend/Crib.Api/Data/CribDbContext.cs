@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using Crib.Api.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 
@@ -14,6 +15,7 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
     public DbSet<RoomMember> RoomMembers => Set<RoomMember>();
     public DbSet<Invite> Invites => Set<Invite>();
     public DbSet<VoiceNote> VoiceNotes => Set<VoiceNote>();
+    public DbSet<VoiceNoteRead> VoiceNoteReads => Set<VoiceNoteRead>();
     public DbSet<CallSession> CallSessions => Set<CallSession>();
     public DbSet<CallTrack> CallTracks => Set<CallTrack>();
     public DbSet<CallMarker> CallMarkers => Set<CallMarker>();
@@ -81,6 +83,14 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
                         (a, b) => a!.Count == b!.Count && !a.Except(b).Any(),
                         value => value.Count,
                         value => new Dictionary<string, string>(value)));
+            entity.Property(n => n.Words).HasColumnName("words").HasColumnType("jsonb")
+                .HasConversion(
+                    value => value == null ? null : JsonSerializer.Serialize(value, JsonSerializerOptions.Web),
+                    json => json == null ? null : JsonSerializer.Deserialize<List<WordTimestamp>>(json, JsonSerializerOptions.Web),
+                    new ValueComparer<List<WordTimestamp>?>(
+                        (a, b) => JsonSerializer.Serialize(a, JsonSerializerOptions.Web) == JsonSerializer.Serialize(b, JsonSerializerOptions.Web),
+                        value => value == null ? 0 : JsonSerializer.Serialize(value, JsonSerializerOptions.Web).GetHashCode(),
+                        value => value == null ? null : value.ToList()));
 
             entity.HasIndex(n => n.AudioPath).IsUnique().HasDatabaseName("voice_notes_audio_path_key");
             entity.HasIndex(n => new { n.RoomId, n.CreatedAt }).HasDatabaseName("voice_notes_room_created");
@@ -93,6 +103,14 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
                 .HasConstraintName("voice_notes_sender_id_fkey").OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(n => n.ReplyTo).WithMany().HasForeignKey(n => n.ReplyToId)
                 .HasConstraintName("voice_notes_reply_to_id_fkey").OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<VoiceNoteRead>(entity =>
+        {
+            entity.HasKey(r => new { r.NoteId, r.UserId });
+            entity.HasIndex(r => r.UserId);
+            entity.HasOne(r => r.Note).WithMany().HasForeignKey(r => r.NoteId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<CallSession>(entity =>

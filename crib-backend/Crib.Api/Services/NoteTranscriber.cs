@@ -87,12 +87,14 @@ public class NoteTranscriber(
             {
                 var result = await sarvam.TranscribeAsync(audio, fileName, contentType, null, ct);
                 (note.Transcript, note.LanguageCode) = (result.Transcript, result.LanguageCode);
+                note.Words = result.Words.Count > 0 ? [.. result.Words] : null;
             }
             else
             {
                 var result = await sarvam.TranscribeBatchAsync(
                     audio, fileName, contentType, withDiarization: false, cancellationToken: ct);
                 (note.Transcript, note.LanguageCode) = (result.Transcript, result.LanguageCode);
+                note.Words = result.Words.Count > 0 ? [.. result.Words] : null;
             }
 
             note.AsSpoken = await sarvam.RomanizeAsync(note.Transcript, note.LanguageCode, ct);

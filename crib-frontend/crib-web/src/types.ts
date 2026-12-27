@@ -108,6 +108,8 @@ export type VoiceNote = {
     // The local language written in English letters ("Kanna, saaptiya?").
     asSpoken?: string | null
     translations?: Record<string, string>
+    isHeard?: boolean
+    words?: { text: string; start: number; end: number }[] | null
 }
 
 export type Memory = {

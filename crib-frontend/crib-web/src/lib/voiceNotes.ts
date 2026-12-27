@@ -61,3 +61,7 @@ export async function downloadAudio(link: string | undefined): Promise<string> {
 export async function translateNote(noteId: string, language: string): Promise<string> {
     return (await api<{ text: string }>(`/api/notes/${noteId}/translations/${language}`, { method: 'POST' })).text
 }
+
+export async function markNoteHeard(noteId: string): Promise<void> {
+    await api<undefined>(`/api/notes/${noteId}/heard`, { method: 'POST' })
+}

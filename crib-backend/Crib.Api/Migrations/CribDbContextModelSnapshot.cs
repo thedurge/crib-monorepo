@@ -366,6 +366,10 @@ namespace Crib.Api.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("translations");
 
+                    b.Property<string>("Words")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("words");
+
                     b.HasKey("Id")
                         .HasName("voice_notes_pkey");
 
@@ -383,6 +387,24 @@ namespace Crib.Api.Migrations
                         .HasDatabaseName("voice_notes_room_created");
 
                     b.ToTable("voice_notes", "crib");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.VoiceNoteRead", b =>
+                {
+                    b.Property<Guid>("NoteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("HeardAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("NoteId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("VoiceNoteReads", "crib");
                 });
 
             modelBuilder.Entity("Crib.Api.Data.CallClip", b =>
@@ -510,6 +532,25 @@ namespace Crib.Api.Migrations
                     b.Navigation("Room");
 
                     b.Navigation("Sender");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.VoiceNoteRead", b =>
+                {
+                    b.HasOne("Crib.Api.Data.VoiceNote", "Note")
+                        .WithMany()
+                        .HasForeignKey("NoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Profile", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Note");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Crib.Api.Data.CallSession", b =>
