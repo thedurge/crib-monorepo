@@ -1,14 +1,28 @@
-// The languages a person can choose to read in.
+// The languages a person can choose to read in (all 23 languages supported by Sarvam Translate).
 export const LANGUAGES = [
     { code: 'en-IN', name: 'English' },
     { code: 'hi-IN', name: 'Hindi' },
-    { code: 'kn-IN', name: 'Kannada' },
-    { code: 'ta-IN', name: 'Tamil' },
-    { code: 'te-IN', name: 'Telugu' },
-    { code: 'ml-IN', name: 'Malayalam' },
-    { code: 'mr-IN', name: 'Marathi' },
     { code: 'bn-IN', name: 'Bengali' },
+    { code: 'mr-IN', name: 'Marathi' },
+    { code: 'te-IN', name: 'Telugu' },
+    { code: 'ta-IN', name: 'Tamil' },
     { code: 'gu-IN', name: 'Gujarati' },
+    { code: 'ur-IN', name: 'Urdu' },
+    { code: 'kn-IN', name: 'Kannada' },
+    { code: 'ml-IN', name: 'Malayalam' },
+    { code: 'od-IN', name: 'Odia' },
+    { code: 'pa-IN', name: 'Punjabi' },
+    { code: 'as-IN', name: 'Assamese' },
+    { code: 'mai-IN', name: 'Maithili' },
+    { code: 'sat-IN', name: 'Santali' },
+    { code: 'ks-IN', name: 'Kashmiri' },
+    { code: 'ne-IN', name: 'Nepali' },
+    { code: 'sd-IN', name: 'Sindhi' },
+    { code: 'doi-IN', name: 'Dogri' },
+    { code: 'kok-IN', name: 'Konkani' },
+    { code: 'mni-IN', name: 'Manipuri (Meitei)' },
+    { code: 'brx-IN', name: 'Bodo' },
+    { code: 'sa-IN', name: 'Sanskrit' },
 ]
 
 export function languageName(code: string): string {
