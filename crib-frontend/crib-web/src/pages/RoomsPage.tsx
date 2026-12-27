@@ -2,7 +2,7 @@ import { Button } from '@progress/kendo-react-buttons'
 import { Input } from '@progress/kendo-react-inputs'
 import { Label } from '@progress/kendo-react-labels'
 import { useState } from 'react'
-import { NavLink, Outlet, useNavigate, useParams } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { RoomAvatar } from '../components/RoomAvatar'
 import { errorMessage } from '../lib/api'
 import { clock, dayLabel, timeOfDay } from '../lib/format'
@@ -47,7 +47,9 @@ export default function RoomsPage() {
 }
 
 function RoomLink({ room }: { room: Room }) {
-    const { people, meId, notes, unheard } = useStore()
+    const { people, meId, notes, unheard, demo } = useStore()
+    const location = useLocation()
+    const demoSearch = demo || new URLSearchParams(location.search).get('demo') === '1' ? '?demo=1' : ''
     const inRoom = notes.filter((note) => note.roomId === room.id)
     const last = inRoom.at(-1)
     const fresh = inRoom.filter((note) => unheard.includes(note.id)).length
@@ -55,7 +57,7 @@ function RoomLink({ room }: { room: Room }) {
 
     return (
         <li>
-            <NavLink to={`/rooms/${room.id}`} className="room-link">
+            <NavLink to={`/rooms/${room.id}${demoSearch}`} className="room-link">
                 <RoomAvatar room={room} people={people} meId={meId} size={56} />
                 <span className="room-link-text">
                     <strong>{room.name}</strong>
@@ -76,6 +78,9 @@ function RoomLink({ room }: { room: Room }) {
 
 function AddRoom({ onDone }: { onDone: () => void }) {
     const navigate = useNavigate()
+    const location = useLocation()
+    const { demo } = useStore()
+    const demoSearch = demo || new URLSearchParams(location.search).get('demo') === '1' ? '?demo=1' : ''
     const [name, setName] = useState('')
     const [code, setCode] = useState('')
     const [busy, setBusy] = useState(false)
@@ -87,7 +92,7 @@ function AddRoom({ onDone }: { onDone: () => void }) {
         try {
             const id = await action()
             onDone()
-            navigate(`/rooms/${id}`)
+            navigate(`/rooms/${id}${demoSearch}`)
         } catch (err) {
             setError(errorMessage(err))
             setBusy(false)

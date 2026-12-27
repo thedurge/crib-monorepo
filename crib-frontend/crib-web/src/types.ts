@@ -48,12 +48,59 @@ export type Invite = {
 
 export type BubbleFont = 'plain' | 'rounded' | 'handwritten' | 'poster'
 export type BubblePattern = 'none' | 'kolam' | 'dots' | 'stripes' | 'checks'
+export type LyricsTransition = 'glide' | 'spring' | 'focus' | 'cascade'
+export type KaraokeMarker = 'sweep' | 'pill' | 'underline' | 'spotlight'
+export type CdPlayerSkinId = 'silver-walkman' | 'translucent-y2k' | 'matte-obsidian' | 'warm-vinyl' | 'mint-pop'
 
 export type BubbleStyle = {
     fill: string
     ink: string
     font: BubbleFont
     pattern: BubblePattern
+    transition?: LyricsTransition
+    karaoke?: KaraokeMarker
+}
+
+export type Word = {
+    text: string
+    start: number
+    end: number
+    /** True when hidden because it overlaps a detected laughter/reaction event (e.g. "ah"/"ha"). */
+    suppressed?: boolean
+}
+
+export type ReactionKind = 'laughter' | 'giggle' | 'chuckle' | 'gasp' | 'applause'
+
+export type ReactionEvent = {
+    id: string
+    kind: ReactionKind
+    /** Start time in seconds relative to the segment or conversation timeline. */
+    start: number
+    /** End time in seconds relative to the segment or conversation timeline. */
+    end: number
+    /** Optional speaker who reacted (if known). */
+    speakerId?: string
+    /** Confidence score 0..1 from YAMNet or heuristic detector. */
+    confidence: number
+    /** Short display label, e.g. "laughter" or "haha". */
+    label?: string
+}
+
+export type Turn = {
+    id: string
+    speakerId: string
+    /** Start time in seconds on the conversation timeline. */
+    start: number
+    /** End time in seconds on the conversation timeline. */
+    end: number
+    text: string
+    words: Word[]
+    /** True for short interjections (e.g. "haan", "wait", "no way") rendered as pills. */
+    isInterjection?: boolean
+    /** Optional reaction event if this turn is a laughter/reaction pill. */
+    reaction?: ReactionEvent
+    languageCode?: string | null
+    segmentId?: string
 }
 
 // How to draw a face. Only the sign-in page art uses this.
@@ -109,7 +156,9 @@ export type VoiceNote = {
     asSpoken?: string | null
     translations?: Record<string, string>
     isHeard?: boolean
-    words?: { text: string; start: number; end: number }[] | null
+    words?: Word[] | null
+    reactions?: ReactionEvent[]
+    turns?: Turn[]
 }
 
 export type Memory = {
@@ -122,6 +171,12 @@ export type Memory = {
     createdAt: string
     speakerIds?: string[]
     segments: VoiceNote[]
+    /** Optional pre-built turns for multi-speaker or unified timeline playback. */
+    turns?: Turn[]
+    /** Optional detected reaction events across the memory timeline. */
+    reactions?: ReactionEvent[]
+    /** Rooms this memory has been saved/shared to. */
+    savedToRoomIds?: string[]
 }
 
 // What POST /api/rooms/{id}/call-token answers.

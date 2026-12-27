@@ -1,18 +1,28 @@
 // One small store for everything on screen.
 // It all comes from the .NET API, so it follows people to any device and their family sees it too.
 import { useSyncExternalStore } from 'react'
+import { DEFAULT_CD_SKIN, readCdSkin, writeCdSkin } from '../components/cd'
 import { api, errorMessage } from './api'
 import { defaultBubble } from './bubbles'
 import { AS_SPOKEN, inEnglishLetters, withoutScript } from './languages'
+import { MOCK_MEMORIES, MOCK_PEOPLE, MOCK_ROOMS, MOCK_VOICE_NOTES } from './mockData'
 import { supabase } from './supabase'
 import { deleteCallClip, fetchCallClips, translateClipSegment } from './callClips'
 import { downloadAudio, fetchNotes, markNoteHeard, translateNote, uploadNote } from './voiceNotes'
 import type { NewNote } from './voiceNotes'
-import type { BubbleStyle, Invite, Member, Memory, Person, Profile, Room, RoomDetail, RoomSummary, VoiceNote } from '../types'
+import type { BubbleStyle, CdPlayerSkinId, Invite, Member, Memory, Person, Profile, ReactionEvent, Room, RoomDetail, RoomSummary, Turn, VoiceNote } from '../types'
 
 export type NowPlaying = {
+    id?: string
+    kind?: 'memory' | 'voice-note'
+    roomId?: string
+    personId?: string
     title?: string
+    subtitle?: string
     segments: VoiceNote[]
+    turns?: Turn[]
+    reactions?: ReactionEvent[]
+    transcriptOpen?: boolean
     // Where the click happened, so the player grows out of that spot.
     x: number
     y: number
@@ -21,6 +31,7 @@ export type NowPlaying = {
 type State = {
     // True once my profile and rooms have loaded.
     ready: boolean
+    demo: boolean
     meId: string
     people: Record<string, Person>
     rooms: Room[]
@@ -32,11 +43,14 @@ type State = {
     // Why my latest bubble style could not be saved, if it could not.
     bubbleError: string | null
     transcriptLang: string
+    cdSkin: CdPlayerSkinId
     nowPlaying: NowPlaying | null
+    isPlaying: boolean
 }
 
 const EMPTY: State = {
     ready: false,
+    demo: false,
     meId: '',
     people: {},
     rooms: [],
@@ -46,7 +60,9 @@ const EMPTY: State = {
     notesError: null,
     bubbleError: null,
     transcriptLang: AS_SPOKEN,
+    cdSkin: DEFAULT_CD_SKIN,
     nowPlaying: null,
+    isPlaying: false,
 }
 
 let state = EMPTY
@@ -91,10 +107,42 @@ export async function startLive() {
 
     const people = { [me.id]: toPerson({ ...me, userId: me.id }) }
 
-    set({ ...EMPTY, ready: true, meId: me.id, people, transcriptLang: me.transcriptLang ?? AS_SPOKEN })
+    set({
+        ...EMPTY,
+        ready: true,
+        meId: me.id,
+        people,
+        transcriptLang: me.transcriptLang ?? AS_SPOKEN,
+        cdSkin: readCdSkin(me.id),
+    })
     details.forEach(putRoom)
     void moveOldChoices(me, details)
     await loadNotes()
+}
+
+export function startDemo() {
+    const meId = 'user-me'
+    set({
+        ...EMPTY,
+        ready: true,
+        demo: true,
+        meId,
+        people: MOCK_PEOPLE,
+        rooms: MOCK_ROOMS,
+        notes: MOCK_VOICE_NOTES,
+        memories: MOCK_MEMORIES,
+        unheard: ['vn-mock-1'],
+        cdSkin: readCdSkin(meId),
+    })
+}
+
+export function setCdSkin(skin: CdPlayerSkinId) {
+    set({ cdSkin: skin })
+    if (state.meId) writeCdSkin(state.meId, skin)
+}
+
+export function setIsPlaying(isPlaying: boolean) {
+    if (state.isPlaying !== isPlaying) set({ isPlaying })
 }
 
 export async function leave() {
@@ -141,11 +189,47 @@ async function moveOldChoices(me: Profile, details: RoomDetail[]) {
     }
 }
 
+function bubbleFxKey(userId: string) {
+    return `crib.bubble.fx.${userId}`
+}
+
+function readLocalBubbleFx(userId: string): Pick<BubbleStyle, 'transition' | 'karaoke'> {
+    try {
+        const raw = localStorage.getItem(bubbleFxKey(userId))
+        if (!raw) return {}
+        const parsed = JSON.parse(raw) as Pick<BubbleStyle, 'transition' | 'karaoke'>
+        return {
+            ...(parsed.transition ? { transition: parsed.transition } : {}),
+            ...(parsed.karaoke ? { karaoke: parsed.karaoke } : {}),
+        }
+    } catch {
+        return {}
+    }
+}
+
+function writeLocalBubbleFx(userId: string, bubble: BubbleStyle) {
+    try {
+        localStorage.setItem(
+            bubbleFxKey(userId),
+            JSON.stringify({ transition: bubble.transition, karaoke: bubble.karaoke }),
+        )
+    } catch {
+        // Ignore storage quota / private mode errors.
+    }
+}
+
 function toPerson(member: Member): Person {
+    const base = member.bubble ?? defaultBubble(member.userId)
+    const localFx = readLocalBubbleFx(member.userId)
     return {
         id: member.userId,
         name: member.displayName,
-        bubble: member.bubble ?? defaultBubble(member.userId),
+        bubble: {
+            ...defaultBubble(member.userId),
+            ...base,
+            transition: base.transition ?? localFx.transition ?? 'glide',
+            karaoke: base.karaoke ?? localFx.karaoke ?? 'sweep',
+        },
         photo: steadyLink(member.photoUrl),
     }
 }
@@ -186,6 +270,7 @@ export async function createInvite(roomId: string): Promise<Invite> {
 
 // See what others have changed: names, pictures, bubbles, and who is here.
 export async function refreshRoom(roomId: string) {
+    if (state.demo) return
     const meId = state.meId
     try {
         const detail = await api<RoomDetail>(`/api/rooms/${roomId}`)
@@ -238,6 +323,7 @@ let bubbleSaving: Promise<void> | null = null
 // Shows at once. Dragging in the colour picker changes it many times a second, so save after a short pause.
 export function setBubble(bubble: BubbleStyle) {
     updateMe({ bubble })
+    if (state.meId) writeLocalBubbleFx(state.meId, bubble)
     unsavedBubble = bubble
     clearTimeout(bubbleTimer)
     bubbleTimer = setTimeout(() => void saveBubble(), 400)
@@ -272,7 +358,7 @@ export async function setMyPhoto(file: Blob | undefined) {
 
 // Get the latest saved notes.
 export async function loadNotes() {
-    if (!state.ready) return
+    if (!state.ready || state.demo) return
     const meId = state.meId
     try {
         const fetched = await fetchNotes()
@@ -360,12 +446,23 @@ export async function play(nowPlaying: NowPlaying) {
                 return played ? { ...seg, audioUrl: played.audioUrl, translations: played.translations } : seg
             }),
         })),
-        nowPlaying: { ...nowPlaying, segments },
+        nowPlaying: { ...nowPlaying, segments, transcriptOpen: nowPlaying.transcriptOpen ?? true },
+        isPlaying: true,
     })
 }
 
+export function openTranscript() {
+    if (!state.nowPlaying) return
+    set({ nowPlaying: { ...state.nowPlaying, transcriptOpen: true } })
+}
+
+export function closeTranscript() {
+    if (!state.nowPlaying) return
+    set({ nowPlaying: { ...state.nowPlaying, transcriptOpen: false } })
+}
+
 export function stopPlaying() {
-    set({ nowPlaying: null })
+    set({ nowPlaying: null, isPlaying: false })
 }
 
 export function markHeard(noteId: string) {
@@ -374,13 +471,14 @@ export function markHeard(noteId: string) {
         unheard: state.unheard.filter((id) => id !== noteId),
         notes: state.notes.map((note) => (note.id === noteId ? { ...note, isHeard: true } : note)),
     })
+    if (state.demo) return
     void markNoteHeard(noteId).catch(() => {
         // Best-effort; next loadNotes() will reconcile with the server.
     })
 }
 
 export async function loadClips() {
-    if (!state.ready) return
+    if (!state.ready || state.demo) return
     const meId = state.meId
     try {
         const clips = await fetchCallClips()

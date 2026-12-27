@@ -1,0 +1,380 @@
+/* Liquid Glass floating bottom navigation dock for Crib */
+
+.shell.has-dock {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100dvh;
+    position: relative;
+}
+
+.shell.has-dock > :not(.lg-dock-wrap) {
+    min-height: 0;
+}
+
+/* Native-style horizontal tab slide stage */
+.tab-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--wall);
+}
+
+.tab-pane {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: var(--wall);
+    will-change: transform;
+}
+
+.tab-pane-leaving {
+    pointer-events: none;
+    z-index: 1;
+}
+
+.tab-pane-entering {
+    z-index: 2;
+}
+
+.tab-enter-forward {
+    animation: tab-slide-in-right 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tab-leave-forward {
+    animation: tab-slide-out-left 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tab-enter-backward {
+    animation: tab-slide-in-left 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tab-leave-backward {
+    animation: tab-slide-out-right 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes tab-slide-in-right {
+    from {
+        transform: translate3d(100%, 0, 0);
+    }
+    to {
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes tab-slide-out-left {
+    from {
+        transform: translate3d(0, 0, 0);
+        opacity: 1;
+    }
+    to {
+        transform: translate3d(-100%, 0, 0);
+        opacity: 0.92;
+    }
+}
+
+@keyframes tab-slide-in-left {
+    from {
+        transform: translate3d(-100%, 0, 0);
+    }
+    to {
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes tab-slide-out-right {
+    from {
+        transform: translate3d(0, 0, 0);
+        opacity: 1;
+    }
+    to {
+        transform: translate3d(100%, 0, 0);
+        opacity: 0.92;
+    }
+}
+
+/* Bottom clearance so scrolling content passes cleanly behind the floating glass dock */
+.shell.has-dock .memories {
+    padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.shell.has-dock .room-list {
+    padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.shell.has-dock .room {
+    padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.shell.has-dock .record {
+    padding-bottom: 1.1rem;
+}
+
+.shell.has-dock .you {
+    padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.shell.has-dock .details {
+    padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Floating dock wrapper (pointer-events: none so page remains interactive around the pill) */
+.lg-dock-wrap {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: max(16px, env(safe-area-inset-bottom, 16px));
+    z-index: 40;
+    display: flex;
+    justify-content: center;
+    padding: 0 16px;
+    pointer-events: none;
+}
+
+/* Main Liquid Glass pill container */
+.lg-dock {
+    position: relative;
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+    border-radius: 999px;
+    isolation: isolate;
+
+    /* Translucent layered glass tuned to Crib's sage/cream palette */
+    background: linear-gradient(
+        180deg,
+        rgba(251, 252, 249, 0.72) 0%,
+        rgba(223, 232, 218, 0.56) 100%
+    );
+    backdrop-filter: blur(26px) saturate(190%) brightness(1.04);
+    -webkit-backdrop-filter: blur(26px) saturate(190%) brightness(1.04);
+
+    /* Specular rim highlight + soft ambient drop shadow */
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    box-shadow:
+        0 18px 40px -12px rgba(22, 58, 46, 0.24),
+        0 6px 16px -4px rgba(22, 58, 46, 0.12),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
+        inset 0 -1.5px 2px rgba(22, 58, 46, 0.10),
+        inset 1px 0 1px rgba(255, 255, 255, 0.55),
+        inset -1px 0 1px rgba(255, 255, 255, 0.45);
+
+    transition:
+        box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Subtle top-down inner glass sheen */
+.lg-dock::before {
+    content: '';
+    position: absolute;
+    inset: 1px 1px 45% 1px;
+    border-radius: 999px 999px 48% 48%;
+    background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.55) 0%,
+        rgba(255, 255, 255, 0.04) 100%
+    );
+    pointer-events: none;
+    z-index: 0;
+}
+
+.lg-dock:hover {
+    box-shadow:
+        0 22px 46px -12px rgba(22, 58, 46, 0.28),
+        0 8px 18px -4px rgba(22, 58, 46, 0.14),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+        inset 0 -1.5px 2px rgba(22, 58, 46, 0.11),
+        inset 1px 0 1px rgba(255, 255, 255, 0.6),
+        inset -1px 0 1px rgba(255, 255, 255, 0.5);
+}
+
+/* Animated sliding liquid-glass active tab pill */
+.lg-pill {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 0;
+    border-radius: 999px;
+    pointer-events: none;
+    z-index: 1;
+
+    background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.94) 0%,
+        rgba(241, 246, 238, 0.80) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    box-shadow:
+        0 4px 14px -3px rgba(22, 58, 46, 0.18),
+        0 1px 3px rgba(22, 58, 46, 0.08),
+        inset 0 1.5px 1px rgba(255, 255, 255, 1),
+        inset 0 -1px 2px rgba(22, 58, 46, 0.08);
+
+    transition:
+        transform 0.38s cubic-bezier(0.32, 1.15, 0.45, 1),
+        width 0.38s cubic-bezier(0.32, 1.15, 0.45, 1),
+        opacity 0.2s ease;
+}
+
+/* Individual navigation tabs */
+.lg-tab {
+    position: relative;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.48rem;
+    min-height: 46px;
+    padding: 0 1.15rem;
+    border-radius: 999px;
+    color: var(--ink-soft);
+    font-weight: 500;
+    font-size: 0.96rem;
+    letter-spacing: 0.01em;
+    text-decoration: none;
+    white-space: nowrap;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+
+    transition:
+        color 0.22s ease,
+        transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+        background-color 0.2s ease;
+}
+
+.lg-tab:hover {
+    color: var(--ink);
+    transform: translateY(-1px);
+}
+
+.lg-tab:active {
+    transform: scale(0.95);
+}
+
+.lg-tab.active {
+    color: var(--bottle);
+    font-weight: 600;
+}
+
+.lg-tab-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.22s ease;
+}
+
+.lg-tab.active .lg-tab-icon {
+    color: var(--rani);
+    transform: scale(1.06);
+}
+
+.lg-tab-me {
+    padding-left: 0.65rem;
+    padding-right: 1.05rem;
+}
+
+.lg-tab-me .avatar {
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85), 0 2px 6px rgba(22, 58, 46, 0.16);
+    transition: box-shadow 0.22s ease, transform 0.22s ease;
+}
+
+.lg-tab-me.active .avatar {
+    box-shadow: 0 0 0 2px var(--rani), 0 2px 8px rgba(168, 35, 79, 0.24);
+}
+
+.lg-tab-label {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Unread count pill inside the glass dock */
+.lg-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--marigold);
+    color: #33240a;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow:
+        0 2px 6px rgba(134, 88, 0, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.lg-tab:focus-visible {
+    outline: 2.5px solid var(--rani);
+    outline-offset: 2px;
+}
+
+/* Responsive adjustments for smaller screens */
+@media (max-width: 640px) {
+    .lg-dock-wrap {
+        bottom: max(12px, env(safe-area-inset-bottom, 12px));
+        padding: 0 12px;
+    }
+
+    .lg-dock {
+        padding: 5px;
+        gap: 2px;
+    }
+
+    .lg-pill {
+        top: 5px;
+        bottom: 5px;
+    }
+
+    .lg-tab {
+        min-height: 44px;
+        padding: 0 0.9rem;
+        gap: 0.38rem;
+        font-size: 0.92rem;
+    }
+
+    .lg-tab-me {
+        padding-left: 0.55rem;
+        padding-right: 0.85rem;
+    }
+
+    .lg-tab-me .lg-tab-label {
+        max-width: 72px;
+    }
+}
+
+@media (max-width: 390px) {
+    .lg-tab-me .lg-tab-label {
+        display: none;
+    }
+
+    .lg-tab-me {
+        padding: 0 0.6rem;
+    }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+    .lg-dock,
+    .lg-pill,
+    .lg-tab,
+    .lg-tab-icon {
+        transition: none !important;
+    }
+
+    .tab-pane-entering,
+    .tab-pane-leaving {
+        animation: none !important;
+    }
+}

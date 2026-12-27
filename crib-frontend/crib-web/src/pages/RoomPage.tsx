@@ -1,22 +1,26 @@
 import { Button } from '@progress/kendo-react-buttons'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
 import { NoteRow } from '../components/NoteRow'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { RecordBar } from '../components/RecordBar'
 import { RoomAvatar } from '../components/RoomAvatar'
+import { RoomSavedMemories } from '../components/layout'
 import { errorMessage } from '../lib/api'
 import { dayLabel, nameList } from '../lib/format'
-import { createInvite, isDuo, loadNotes, refreshRoom, setRoomPhoto, useStore } from '../lib/store'
+import { createInvite, isDuo, loadClips, loadNotes, play, refreshRoom, setRoomPhoto, useStore } from '../lib/store'
 import { useWhoIsOnCall } from '../lib/useWhoIsOnCall'
-import type { Invite, Room, VoiceNote } from '../types'
+import type { Invite, Memory, Room, VoiceNote } from '../types'
 
 export default function RoomPage() {
     // The ":roomId" part of the address, as set up in App.tsx.
     const { roomId } = useParams()
-    const { rooms, notes, people, meId, unheard, notesError } = useStore()
+    const location = useLocation()
+    const { rooms, notes, memories, people, meId, unheard, notesError, nowPlaying, isPlaying, demo } = useStore()
+    const demoSearch = demo || new URLSearchParams(location.search).get('demo') === '1' ? '?demo=1' : ''
+    const [tab, setTab] = useState<'notes' | 'saved'>('notes')
     const [replyToId, setReplyToId] = useState<string | null>(null)
     const [showDetails, setShowDetails] = useState(false)
     const scrollRef = useRef<HTMLDivElement>(null)
@@ -30,6 +34,7 @@ export default function RoomPage() {
     useEffect(() => {
         const refresh = () => {
             void loadNotes()
+            void loadClips()
             if (roomId) void refreshRoom(roomId)
         }
         refresh()
@@ -55,7 +60,7 @@ export default function RoomPage() {
     if (!room) {
         return (
             <main className="rooms-empty">
-                <p>This room doesn't exist, or you're not in it. <Link to="/rooms">See your rooms</Link></p>
+                <p>This room doesn't exist, or you're not in it. <Link to={`/rooms${demoSearch}`}>See your rooms</Link></p>
             </main>
         )
     }
@@ -81,7 +86,7 @@ export default function RoomPage() {
         <>
             <main className="room">
                 <header className="room-head">
-                    <Link to="/rooms" className="room-back" aria-label="All rooms"><Icon name="back" /></Link>
+                    <Link to={`/rooms${demoSearch}`} className="room-back" aria-label="All rooms"><Icon name="back" /></Link>
                     <RoomAvatar room={room} people={people} meId={meId} size={52} />
                     <div className="room-title">
                         <h1>{room.name}</h1>
@@ -91,7 +96,7 @@ export default function RoomPage() {
                         Details
                     </Button>
                     <span className="sr-only" role="status">{callNews}</span>
-                    <Link to={`/rooms/${room.id}/call`} className={callNews ? 'button' : 'button quiet'} title={callNews || undefined}>
+                    <Link to={`/rooms/${room.id}/call${demoSearch}`} className={callNews ? 'button' : 'button quiet'} title={callNews || undefined}>
                         {callNews ? (
                             <>
                                 <span className="on-call">{onCall.slice(0, 3).map((person) => <Avatar key={person.id} person={person} size={26} />)}</span>
@@ -103,32 +108,83 @@ export default function RoomPage() {
                     </Link>
                 </header>
 
-                <div className="notes" ref={scrollRef}>
-                    {inRoom.length === 0 && !notesError && (
-                        <p className="rooms-empty">Nobody has said anything here yet. Go first.</p>
-                    )}
-                    {days.map((day) => (
-                        <section key={day.label}>
-                            <h2 className="day">{day.label}</h2>
-                            <ul>
-                                {day.notes.map((note) => (
-                                    <NoteRow
-                                        key={note.id}
-                                        note={note}
-                                        sender={people[note.senderId]}
-                                        mine={note.senderId === meId}
-                                        unheard={unheard.includes(note.id)}
-                                        repliedTo={withSender(note.replyToId)}
-                                        onReply={() => setReplyToId(note.id)}
-                                    />
-                                ))}
-                            </ul>
-                        </section>
-                    ))}
+                <div className="room-tabs" role="tablist" aria-label="Room sections">
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === 'notes'}
+                        className={`room-tab${tab === 'notes' ? ' is-active' : ''}`}
+                        onClick={() => setTab('notes')}
+                    >
+                        Notes
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === 'saved'}
+                        className={`room-tab${tab === 'saved' ? ' is-active' : ''}`}
+                        onClick={() => setTab('saved')}
+                    >
+                        Saved
+                    </button>
                 </div>
 
-                {notesError && <p className="room-warning error" role="alert">{notesError}</p>}
-                <RecordBar roomId={room.id} replyTo={withSender(replyToId) ?? null} onCancelReply={() => setReplyToId(null)} />
+                {tab === 'notes' ? (
+                    <>
+                        <div className="notes" ref={scrollRef}>
+                            {inRoom.length === 0 && !notesError && (
+                                <p className="rooms-empty">Nobody has said anything here yet. Go first.</p>
+                            )}
+                            {days.map((day) => (
+                                <section key={day.label}>
+                                    <h2 className="day">{day.label}</h2>
+                                    <ul>
+                                        {day.notes.map((note) => (
+                                            <NoteRow
+                                                key={note.id}
+                                                note={note}
+                                                sender={people[note.senderId]}
+                                                mine={note.senderId === meId}
+                                                unheard={unheard.includes(note.id)}
+                                                repliedTo={withSender(note.replyToId)}
+                                                onReply={() => setReplyToId(note.id)}
+                                            />
+                                        ))}
+                                    </ul>
+                                </section>
+                            ))}
+                        </div>
+
+                        {notesError && <p className="room-warning error" role="alert">{notesError}</p>}
+                        <RecordBar roomId={room.id} replyTo={withSender(replyToId) ?? null} onCancelReply={() => setReplyToId(null)} />
+                    </>
+                ) : (
+                    <div className="notes">
+                        <RoomSavedMemories
+                            room={room}
+                            memories={memories}
+                            people={people}
+                            meId={meId}
+                            activeMemoryId={nowPlaying?.kind === 'memory' ? (nowPlaying.id ?? null) : null}
+                            playing={isPlaying}
+                            onSelectMemory={(memory: Memory, rect?: DOMRect) => {
+                                void play({
+                                    id: memory.id,
+                                    kind: 'memory',
+                                    roomId: memory.roomId,
+                                    title: memory.tagline,
+                                    subtitle: room.name,
+                                    segments: memory.segments,
+                                    turns: memory.turns,
+                                    reactions: memory.reactions,
+                                    transcriptOpen: true,
+                                    x: rect ? rect.x + rect.width / 2 : 0,
+                                    y: rect ? rect.y + rect.height / 2 : 0,
+                                })
+                            }}
+                        />
+                    </div>
+                )}
             </main>
             {showDetails && <RoomDetails room={room} onClose={() => setShowDetails(false)} />}
         </>

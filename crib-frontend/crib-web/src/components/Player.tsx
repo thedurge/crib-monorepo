@@ -6,13 +6,14 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { clock } from '../lib/format'
 import { AS_SPOKEN, inEnglishLetters, languageName, withoutScript } from '../lib/languages'
+import { buildLyricsLines } from '../lib/lyrics'
 import { markHeard, stopPlaying, useStore } from '../lib/store'
 import type { NowPlaying } from '../lib/store'
 import { usePlayback } from '../lib/usePlayback'
 import type { VoiceNote } from '../types'
 import { Avatar } from './Avatar'
 import { Icon } from './Icon'
-import { SpeechBubble } from './SpeechBubble'
+import { LyricsSpeechBubble, SpeechBubble } from './SpeechBubble'
 
 function transcriptFor(note: VoiceNote, lang: string): { text: string | null; hint: string | null; lang?: string; isOriginal: boolean } {
     if (!note.asSpoken) {
@@ -33,6 +34,8 @@ export function Player({ item }: { item: NowPlaying }) {
     const sliderRef = useRef<SliderHandle>(null)
     const { segments } = item
     const playback = usePlayback(segments)
+    const playbackRef = useRef(playback)
+    playbackRef.current = playback
     const note = segments[playback.index]
     const speaker = people[note.senderId]
     // The transcript can arrive while the note is playing, so look for a newer copy.
@@ -40,28 +43,31 @@ export function Player({ item }: { item: NowPlaying }) {
     const transcript = transcriptFor(currentNote, transcriptLang)
     const noteWords = transcript.isOriginal && currentNote.words && currentNote.words.length > 0 ? currentNote.words : null
 
-    // Show whole words lighting up in step with the voice.
-    // Use real Sarvam word-level timestamps when available for the original transcript;
-    // otherwise fall back to character-length estimation.
-    const words = useMemo(() => {
-        const list = transcript.text?.split(' ') ?? []
-        if (noteWords && list.length > 0) {
-            return list.map((word, i) => {
-                const idx = noteWords.length === list.length
-                    ? i
-                    : Math.min(noteWords.length - 1, Math.floor((i / list.length) * noteWords.length))
-                return { word, startsAt: noteWords[idx].start }
-            })
+    // Split the transcript into well-paced Spotify-style lines with word-level timestamps.
+    const lyricsLines = useMemo(() => {
+        if (!transcript.text) return []
+        return buildLyricsLines(transcript.text, note.durationSec, noteWords, 30)
+    }, [transcript.text, note.durationSec, noteWords])
+
+    const handleLyricsSeek = (secondsInSegment: number) => {
+        playback.seek(playback.offsets[playback.index] + secondsInSegment)
+    }
+
+    // Mouse wheel anywhere outside the lyrics scroller scrubs playback smoothly.
+    useEffect(() => {
+        const onWheel = (event: WheelEvent) => {
+            const target = event.target as HTMLElement | null
+            if (target?.closest('.lyrics-viewport')) return
+            event.preventDefault()
+            const current = playbackRef.current
+            if (current.total <= 0) return
+            const deltaSec = event.deltaY * 0.015
+            const next = Math.max(0, Math.min(current.total, current.position + deltaSec))
+            current.seek(next)
         }
-        const totalWeight = list.reduce((sum, word) => sum + word.length + 1, 0)
-        let sum = 0
-        return list.map((word) => {
-            const startsAt = sum / totalWeight
-            sum += word.length + 1
-            return { word, startsAt }
-        })
-    }, [transcript.text, noteWords])
-    const cursor = noteWords ? playback.elapsed : playback.elapsed / note.durationSec
+        window.addEventListener('wheel', onWheel, { passive: false })
+        return () => window.removeEventListener('wheel', onWheel)
+    }, [])
 
     const cast = [...new Set(segments.map((segment) => segment.senderId))]
 
@@ -87,8 +93,10 @@ export function Player({ item }: { item: NowPlaying }) {
             <div
                 className="player-room"
                 onClick={(event) => {
-                    // This fills the window, so a click that lands on it missed the content.
-                    if (event.target === event.currentTarget) stopPlaying()
+                    const target = event.target as HTMLElement | null
+                    if (!target?.closest('.speech, .player-controls')) {
+                        stopPlaying()
+                    }
                 }}
             >
                 <div className="player-body">
@@ -99,20 +107,20 @@ export function Player({ item }: { item: NowPlaying }) {
                             <Avatar person={speaker} size={104} />
                             <span>{speaker.name}</span>
                         </div>
-                        <SpeechBubble style={speaker.bubble}>
-                            {transcript.text ? (
-                                <p className="player-words" lang={transcript.lang}>
-                                    {words.map(({ word, startsAt }, i) => (
-                                        <span key={i} className={startsAt <= cursor ? 'said' : undefined}>
-                                            {word}{' '}
-                                        </span>
-                                    ))}
-                                </p>
-                            ) : (
+                        {transcript.text && lyricsLines.length > 0 ? (
+                            <LyricsSpeechBubble
+                                style={speaker.bubble}
+                                lines={lyricsLines}
+                                elapsed={playback.elapsed}
+                                lang={transcript.lang}
+                                hint={transcript.hint}
+                                onSeek={handleLyricsSeek}
+                            />
+                        ) : (
+                            <SpeechBubble style={speaker.bubble}>
                                 <p className="player-hint">{transcript.hint}</p>
-                            )}
-                            {transcript.text && transcript.hint && <p className="player-hint">{transcript.hint}</p>}
-                        </SpeechBubble>
+                            </SpeechBubble>
+                        )}
                     </div>
 
                     <div className="player-controls">
@@ -156,8 +164,8 @@ export function Player({ item }: { item: NowPlaying }) {
                         </span>
                     </div>
 
-                    <div className="player-foot">
-                        {cast.length > 1 && (
+                    {cast.length > 1 && (
+                        <div className="player-foot">
                             <div className="player-cast" aria-hidden="true">
                                 {cast.map((id) => (
                                     <span key={id} className={id === speaker.id ? 'on' : undefined}>
@@ -165,11 +173,8 @@ export function Player({ item }: { item: NowPlaying }) {
                                     </span>
                                 ))}
                             </div>
-                        )}
-                        <Button type="button" className="text-button" onClick={stopPlaying}>
-                            Close
-                        </Button>
-                    </div>
+                        </div>
+                    )}
                 </div>
             </div>
         </Dialog>

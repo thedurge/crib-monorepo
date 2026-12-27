@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Shell } from './components/Shell'
 import { errorMessage } from './lib/api'
-import { clearLive, leave, startLive, useStore } from './lib/store'
+import { clearLive, leave, startDemo, startLive, useStore } from './lib/store'
 import { supabase, supabaseConfigured } from './lib/supabase'
 import CallPage from './pages/CallPage'
 import MemoriesPage from './pages/MemoriesPage'
@@ -19,7 +19,15 @@ export default function App() {
     const [error, setError] = useState<string | null>(null)
     const [attempt, setAttempt] = useState(0)
 
+    const isDemo = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1'
+
     useEffect(() => {
+        if (isDemo) {
+            startDemo()
+            setChecking(false)
+            return
+        }
+
         if (!supabaseConfigured) {
             setChecking(false)
             return
@@ -37,13 +45,13 @@ export default function App() {
             if (!session) clearLive()
         })
         return () => data.subscription.unsubscribe()
-    }, [])
+    }, [isDemo])
 
     useEffect(() => {
-        if (!userId || ready) return
+        if (isDemo || !userId || ready) return
         setError(null)
         startLive().catch((err: unknown) => setError(errorMessage(err)))
-    }, [userId, ready, attempt])
+    }, [isDemo, userId, ready, attempt])
 
     if (!ready) {
         if (checking) return <p className="splash">Opening Crib</p>
