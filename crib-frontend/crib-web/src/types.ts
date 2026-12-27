@@ -152,6 +152,8 @@ export type VoiceNote = {
     status?: 'pending' | 'done' | 'failed'
     replyToId?: string
     languageCode?: string | null
+    // The same words in the language's own script.
+    transcript?: string | null
     // The local language written in English letters ("Kanna, saaptiya?").
     asSpoken?: string | null
     translations?: Record<string, string>

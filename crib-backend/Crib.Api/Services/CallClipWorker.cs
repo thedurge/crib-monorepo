@@ -186,7 +186,9 @@ public class CallClipWorker(
                 {
                     var speakerId = Guid.TryParse(seg.SpeakerId, out var parsed) ? parsed : primaryTrack.UserId;
                     var localStart = Math.Clamp(Math.Max(seg.Start, clipStart), 0, primaryTrack.DurationSec);
-                    var localEnd = Math.Clamp(Math.Min(seg.End, clipEnd), localStart + 0.5, primaryTrack.DurationSec);
+                    var localEnd = Math.Max(localStart + 0.5, Math.Min(Math.Min(seg.End, clipEnd), primaryTrack.DurationSec));
+                    var text = TextBetween(seg, localStart, localEnd);
+                    if (text.Length == 0) continue;
                     var segDur = (float)Math.Max(0.5, localEnd - localStart);
 
                     speakerIds.Add(speakerId);
@@ -200,7 +202,7 @@ public class CallClipWorker(
                         DurationSec: segDur,
                         Peaks: SlicePeaks(primaryTrack.Peaks, primaryTrack.DurationSec, localStart, localEnd),
                         LanguageCode: primaryTrack.LanguageCode,
-                        AsSpoken: seg.Text));
+                        AsSpoken: text));
                 }
 
                 if (clipSegments.Count == 0)
@@ -218,7 +220,8 @@ public class CallClipWorker(
                         DurationSec: (float)Math.Max(1, localEnd - localStart),
                         Peaks: SlicePeaks(primaryTrack.Peaks, primaryTrack.DurationSec, localStart, localEnd),
                         LanguageCode: primaryTrack.LanguageCode,
-                        AsSpoken: primaryTrack.AsSpoken));
+                        AsSpoken: TextBetween(
+                            new TranscriptSegment("", "", primaryTrack.AsSpoken ?? "", 0, primaryTrack.DurationSec), localStart, localEnd)));
                 }
 
                 // Ensure all session participants who uploaded tracks can also delete the clip.
@@ -303,6 +306,25 @@ public class CallClipWorker(
 
         track.SegmentsJson = JsonSerializer.Serialize(segments, JsonSerializerOptions.Web);
         track.Status = CallTrackStatus.Transcribed;
+    }
+
+    // A clip can start or stop halfway through what someone says. Keep only the words that are in it.
+    private static string TextBetween(TranscriptSegment seg, double start, double end)
+    {
+        var length = seg.End - seg.Start;
+        if (length <= 0 || (start <= seg.Start && end >= seg.End)) return seg.Text;
+
+        var words = seg.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // Longer words take longer to say.
+        double total = words.Sum(w => w.Length + 1), said = 0;
+        var kept = new List<string>();
+        foreach (var word in words)
+        {
+            var middle = seg.Start + (said + (word.Length + 1) / 2.0) / total * length;
+            if (middle >= start && middle <= end) kept.Add(word);
+            said += word.Length + 1;
+        }
+        return string.Join(' ', kept);
     }
 
     private static float[] SlicePeaks(float[] peaks, float durationSec, double startSec, double endSec)

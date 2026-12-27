@@ -186,26 +186,33 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
             return NotFound(new { message = "Voice note not found." });
         }
 
-        var alreadyHeard = await db.VoiceNoteReads
-            .AnyAsync(r => r.NoteId == id && r.UserId == userId, ct);
-        if (!alreadyHeard)
+        await db.Database.ExecuteSqlAsync($"""
+            insert into crib."VoiceNoteReads" ("NoteId", "UserId", "HeardAt")
+            values ({id}, {userId}, now())
+            on conflict do nothing
+            """, ct);
+        return NoContent();
+    }
+
+    // POST /api/rooms/{roomId}/notes/read: I have seen this room, up to and including this note.
+    // Anything that arrived after it stays unread.
+    [HttpPost("rooms/{roomId:guid}/notes/read")]
+    public async Task<IActionResult> MarkRoomRead(Guid roomId, ReadNotesRequest request, CancellationToken ct)
+    {
+        var userId = User.GetSupabaseUserId();
+        if (!await MyNotes().AnyAsync(n => n.Id == request.LastNoteId && n.RoomId == roomId, ct))
         {
-            db.VoiceNoteReads.Add(new VoiceNoteRead
-            {
-                NoteId = id,
-                UserId = userId,
-                HeardAt = DateTimeOffset.UtcNow,
-            });
-            try
-            {
-                await db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException)
-            {
-                // Concurrent request already recorded this read; treat as idempotent.
-            }
+            return NotFound(new { message = "Voice note not found." });
         }
 
+        // Not cancelled if the page goes away: the notes were already on screen.
+        await db.Database.ExecuteSqlAsync($"""
+            insert into crib."VoiceNoteReads" ("NoteId", "UserId", "HeardAt")
+            select id, {userId}, now() from crib.voice_notes
+            where room_id = {roomId} and sender_id <> {userId} and status <> 'uploading'
+                and created_at <= (select created_at from crib.voice_notes where id = {request.LastNoteId})
+            on conflict do nothing
+            """, CancellationToken.None);
         return NoContent();
     }
 
@@ -242,8 +249,9 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
         }
         var text = string.Join(' ', parts);
 
-        note.Translations = new Dictionary<string, string>(note.Translations) { [language] = text };
-        await db.SaveChangesAsync(ct);
+        // Add just this language to the row. Saving the whole list could wipe one that someone else added meanwhile.
+        await db.Database.ExecuteSqlAsync(
+            $"update crib.voice_notes set translations = translations || jsonb_build_object({language}::text, {text}::text) where id = {id}", ct);
         return new NoteTranslationDto(text);
     }
 
@@ -257,5 +265,5 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
     private static VoiceNoteDto ToDto(VoiceNote note, Dictionary<string, string> links, bool isHeard) => new(
         note.Id, note.RoomId, note.SenderId, note.CreatedAt, note.DurationSec, note.Peaks,
         links.GetValueOrDefault(note.AudioPath), note.ReplyToId, note.Status,
-        note.LanguageCode, note.AsSpoken, note.Translations, isHeard, note.Words);
+        note.LanguageCode, note.Transcript, note.AsSpoken, note.Translations, isHeard, note.Words);
 }

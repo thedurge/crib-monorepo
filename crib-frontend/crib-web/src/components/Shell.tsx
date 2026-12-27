@@ -4,10 +4,13 @@ import {
     markHeard,
     closeTranscript,
     openTranscript,
+    translatePlaying,
     setIsPlaying,
     useStore,
     type NowPlaying,
 } from '../lib/store'
+import { badgeCount } from '../lib/format'
+import { useSpeech } from '../lib/speech'
 import { usePlayback } from '../lib/usePlayback'
 import '../styles/liquid-glass.css'
 import { Avatar } from './Avatar'
@@ -40,11 +43,22 @@ function PlaybackController({
 }) {
     const { people, transcriptLang, notes } = useStore()
     const playback = usePlayback(item.segments)
+    const speech = useSpeech(item.segments)
 
     const liveSegments = useMemo(
-        () => item.segments.map((seg) => notes.find((other) => other.id === seg.id) ?? seg),
+        () =>
+            item.segments.map((seg) => notes.find((other) => other.id === seg.id) ?? seg),
         [item.segments, notes],
     )
+
+    // Notes that were still being written down when they started playing.
+    const arrivedLate = item.segments
+        .filter((seg, i) => !seg.asSpoken && liveSegments[i].asSpoken)
+        .map((seg) => seg.id)
+        .join()
+    useEffect(() => {
+        if (arrivedLate) arrivedLate.split(',').forEach((id) => void translatePlaying(id))
+    }, [arrivedLate])
 
     toggleRef.current = playback.toggle
 
@@ -73,6 +87,7 @@ function PlaybackController({
             turns={item.turns}
             reactions={item.reactions}
             transcriptLang={transcriptLang}
+            speech={speech}
             people={people}
             position={playback.position}
             total={playback.total}
@@ -277,8 +292,8 @@ export function Shell() {
                             </span>
                             <span className="lg-tab-label">Rooms</span>
                             {unheard.length > 0 && (
-                                <span className="lg-count" aria-label={`${unheard.length} new`}>
-                                    {unheard.length}
+                                <span className="lg-count" aria-label={`${badgeCount(unheard.length)} new`}>
+                                    {badgeCount(unheard.length)}
                                 </span>
                             )}
                         </NavLink>

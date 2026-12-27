@@ -10,7 +10,7 @@ import { RoomAvatar } from '../components/RoomAvatar'
 import { RoomSavedMemories } from '../components/layout'
 import { errorMessage } from '../lib/api'
 import { dayLabel, nameList } from '../lib/format'
-import { createInvite, leaveRoom, loadClips, loadRoomNotes, play, refreshRoom, setMemorySavedInRoom, setRoomPhoto, useStore } from '../lib/store'
+import { createInvite, leaveRoom, loadClips, loadRoomNotes, markRoomRead, play, refreshRoom, setMemorySavedInRoom, setRoomPhoto, useStore } from '../lib/store'
 import { useWhoIsOnCall } from '../lib/useWhoIsOnCall'
 import type { Invite, Memory, Room, VoiceNote } from '../types'
 
@@ -18,7 +18,7 @@ export default function RoomPage() {
     // The ":roomId" part of the address, as set up in App.tsx.
     const { roomId } = useParams()
     const location = useLocation()
-    const { rooms, notes, roomPagination, people, meId, unheard, notesError, demo } = useStore()
+    const { rooms, notes, roomPagination, people, meId, unheard, nowPlaying, notesError, demo } = useStore()
     const demoSearch = demo || new URLSearchParams(location.search).get('demo') === '1' ? '?demo=1' : ''
     const [replyToId, setReplyToId] = useState<string | null>(null)
     const [showDetails, setShowDetails] = useState(false)
@@ -45,6 +45,25 @@ export default function RoomPage() {
         window.addEventListener('focus', refresh)
         return () => window.removeEventListener('focus', refresh)
     }, [roomId])
+
+    // Looking at the room is reading it. What was unread keeps its "New" label until it is played or I leave.
+    const [newHere, setNewHere] = useState<string[]>([])
+    const unreadHere = inRoom.filter((note) => unheard.includes(note.id)).map((note) => note.id).join()
+    useEffect(() => {
+        if (!roomId || !unreadHere) return
+        const read = () => {
+            if (document.hidden) return
+            setNewHere((ids) => [...ids, ...unreadHere.split(',')])
+            markRoomRead(roomId)
+        }
+        read()
+        document.addEventListener('visibilitychange', read)
+        return () => document.removeEventListener('visibilitychange', read)
+    }, [roomId, unreadHere])
+    const playingId = nowPlaying?.id
+    useEffect(() => {
+        if (playingId) setNewHere((ids) => ids.filter((id) => id !== playingId))
+    }, [playingId])
 
     // A transcript takes a few seconds. Look again while one is on its way, but not forever.
     const waiting = inRoom.some(
@@ -162,7 +181,7 @@ export default function RoomPage() {
                                         note={note}
                                         sender={people[note.senderId]}
                                         mine={note.senderId === meId}
-                                        unheard={unheard.includes(note.id)}
+                                        unheard={newHere.includes(note.id)}
                                         repliedTo={withSender(note.replyToId)}
                                         onReply={() => setReplyToId(note.id)}
                                     />

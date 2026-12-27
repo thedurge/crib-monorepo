@@ -87,6 +87,11 @@ export async function translateNote(noteId: string, language: string): Promise<s
     return (await api<{ text: string }>(`/api/notes/${noteId}/translations/${language}`, { method: 'POST' })).text
 }
 
+// Everything in the room up to and including this note.
+export async function markNotesRead(roomId: string, lastNoteId: string): Promise<void> {
+    await api<undefined>(`/api/rooms/${roomId}/notes/read`, { method: 'POST', body: { lastNoteId }, keepalive: true })
+}
+
 export async function markNoteHeard(noteId: string): Promise<void> {
     await api<undefined>(`/api/notes/${noteId}/heard`, { method: 'POST' })
 }
