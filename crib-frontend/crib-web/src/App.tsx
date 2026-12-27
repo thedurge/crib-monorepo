@@ -19,7 +19,9 @@ export default function App() {
     const [error, setError] = useState<string | null>(null)
     const [attempt, setAttempt] = useState(0)
 
-    const isDemo = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1'
+    const isDemo =
+        import.meta.env.VITE_DEMO === '1' ||
+        (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1')
 
     useEffect(() => {
         if (isDemo) {
