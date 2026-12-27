@@ -260,7 +260,7 @@
 }
 
 .lg-tab.active {
-    color: var(--bottle);
+    color: #2f3742;
     font-weight: 600;
 }
 
@@ -273,7 +273,7 @@
 }
 
 .lg-tab.active .lg-tab-icon {
-    color: var(--rani);
+    color: #4e5968;
     transform: scale(1.06);
 }
 
@@ -288,7 +288,7 @@
 }
 
 .lg-tab-me.active .avatar {
-    box-shadow: 0 0 0 2px var(--rani), 0 2px 8px rgba(168, 35, 79, 0.24);
+    box-shadow: 0 0 0 2px #4e5968, 0 2px 8px rgba(78, 89, 104, 0.28);
 }
 
 .lg-tab-label {
@@ -316,7 +316,7 @@
 }
 
 .lg-tab:focus-visible {
-    outline: 2.5px solid var(--rani);
+    outline: 2.5px solid #4e5968;
     outline-offset: 2px;
 }
 
