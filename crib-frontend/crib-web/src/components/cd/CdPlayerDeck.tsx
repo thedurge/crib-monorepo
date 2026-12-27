@@ -70,6 +70,8 @@ export function CdPlayerDeck({
 
     return (
         <section
+            key={skin}
+            data-skin={skin}
             className={`cd-deck ${skinConfig.className} ${isLoaded ? 'is-loaded' : 'is-idle'} ${playing ? 'is-playing' : ''} ${className}`.trim()}
             style={skinConfig.vars as CSSProperties}
             aria-label="CD Player"
@@ -77,6 +79,10 @@ export function CdPlayerDeck({
             {/* Clear / tinted lid window with spinning CD, flip-out eject, or empty spindle */}
             <div className="cd-deck-window" aria-hidden="true">
                 <div className="cd-deck-well">
+                    <div className="cd-deck-spindle">
+                        <span className="cd-deck-spindle-ring" />
+                        <span className="cd-deck-spindle-pin" />
+                    </div>
                     {isLoaded ? (
                         <div key={discKey} className="cd-deck-disc-pop">
                             <CdDisc
@@ -99,12 +105,7 @@ export function CdPlayerDeck({
                                 spinning={false}
                             />
                         </div>
-                    ) : (
-                        <div className="cd-deck-spindle">
-                            <span className="cd-deck-spindle-ring" />
-                            <span className="cd-deck-spindle-pin" />
-                        </div>
-                    )}
+                    ) : null}
                 </div>
                 <span className="cd-deck-lid-glare" />
             </div>
@@ -162,12 +163,8 @@ export function CdPlayerDeck({
                             aria-label="Open transcript"
                             title="Open transcript"
                         >
-                            <span>Transcript</span>
-                            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                <path d="M6 3h7v7" />
-                                <path d="M13 3L6.5 9.5" />
-                                <path d="M10 13H3V6" />
-                            </svg>
+                            <span className="cd-deck-key-led" aria-hidden="true" />
+                            <span>LYRICS</span>
                         </button>
                     )}
                 </div>

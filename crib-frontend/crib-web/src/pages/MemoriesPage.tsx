@@ -22,7 +22,7 @@ export default function MemoriesPage() {
             segments: memory.segments,
             turns: memory.turns,
             reactions: memory.reactions,
-            transcriptOpen: true,
+            transcriptOpen: false,
             x: rect ? rect.x + rect.width / 2 : 0,
             y: rect ? rect.y + rect.height / 2 : 0,
         })

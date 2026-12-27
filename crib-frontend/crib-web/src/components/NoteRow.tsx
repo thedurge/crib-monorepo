@@ -39,7 +39,7 @@ export function NoteRow({ note, sender, mine, unheard, repliedTo, onReply }: Pro
                 segments: [note],
                 turns: note.turns,
                 reactions: note.reactions,
-                transcriptOpen: true,
+                transcriptOpen: false,
                 x: box.x + box.width / 2,
                 y: box.y + box.height / 2,
             })

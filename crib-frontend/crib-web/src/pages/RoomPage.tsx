@@ -113,23 +113,25 @@ export default function RoomPage() {
             <main className="room">
                 <header className="room-head">
                     <Link to={`/rooms${demoSearch}`} className="room-back" aria-label="All rooms"><Icon name="back" /></Link>
-                    <RoomAvatar room={room} people={people} meId={meId} size={52} />
+                    <RoomAvatar room={room} people={people} meId={meId} size={44} />
                     <div className="room-title">
                         <h1>{room.name}</h1>
                         <p>{others.length ? `You, ${nameList(others)}` : 'Only you so far'}</p>
                     </div>
-                    <Button type="button" className="text-button" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
-                        Details
+                    <Button type="button" className="text-button room-details-btn" aria-label="Details" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
+                        <span className="btn-label">Details</span>
+                        <span className="btn-icon" aria-hidden="true">⋯</span>
                     </Button>
                     <span className="sr-only" role="status">{callNews}</span>
-                    <Link to={`/rooms/${room.id}/call${demoSearch}`} className={callNews ? 'button' : 'button quiet'} title={callNews || undefined}>
+                    <Link to={`/rooms/${room.id}/call${demoSearch}`} aria-label={callNews ? 'Join call' : 'Call'} className={callNews ? 'button room-call' : 'button quiet room-call'} title={callNews || undefined}>
                         {callNews ? (
                             <>
                                 <span className="on-call">{onCall.slice(0, 3).map((person) => <Avatar key={person.id} person={person} size={26} />)}</span>
-                                Join call
+                                <span className="btn-label">Join call</span>
+                                <span className="btn-icon" aria-hidden="true"><Icon name="phone" size={18} /></span>
                             </>
                         ) : (
-                            <><Icon name="phone" size={18} /> Call</>
+                            <><Icon name="phone" size={18} /> <span className="btn-label">Call</span></>
                         )}
                     </Link>
                 </header>
@@ -245,7 +247,7 @@ function RoomDetails({ room, demoSearch, onClose }: { room: Room; demoSearch: st
                         segments: memory.segments,
                         turns: memory.turns,
                         reactions: memory.reactions,
-                        transcriptOpen: true,
+                        transcriptOpen: false,
                         x: rect ? rect.x + rect.width / 2 : 0,
                         y: rect ? rect.y + rect.height / 2 : 0,
                     })

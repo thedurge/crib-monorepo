@@ -534,6 +534,11 @@ async function prepare(note: VoiceNote): Promise<VoiceNote> {
 }
 
 export async function play(nowPlaying: NowPlaying) {
+    // Tapping the CD that's already in the player ejects it
+    if (nowPlaying.id && state.nowPlaying?.id === nowPlaying.id) {
+        stopPlaying()
+        return
+    }
     const segments = await Promise.all(nowPlaying.segments.map(prepare))
     const ready = new Map(segments.map((note) => [note.id, note]))
     set({
@@ -548,7 +553,7 @@ export async function play(nowPlaying: NowPlaying) {
                 return played ? { ...seg, audioUrl: played.audioUrl, translations: played.translations } : seg
             }),
         })),
-        nowPlaying: { ...nowPlaying, segments, transcriptOpen: nowPlaying.transcriptOpen ?? true },
+        nowPlaying: { ...nowPlaying, segments, transcriptOpen: nowPlaying.transcriptOpen ?? false },
         isPlaying: true,
     })
 }

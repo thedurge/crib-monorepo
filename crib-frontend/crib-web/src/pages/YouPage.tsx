@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { Button } from '@progress/kendo-react-buttons'
 import { DropDownList } from '@progress/kendo-react-dropdowns'
 import type { DropDownListHandle } from '@progress/kendo-react-dropdowns'
@@ -45,6 +46,7 @@ export default function YouPage() {
     const phrases = phrasesFor(transcriptLang)
     const [name, setName] = useState(me.name)
     const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null)
+    const [tab, setTab] = useState<'bubble' | 'effects' | 'skin' | 'account'>('bubble')
     const langRef = useRef<DropDownListHandle>(null)
 
     const currentTransition = resolveTransition(me.bubble)
@@ -147,36 +149,138 @@ export default function YouPage() {
         }
     }
 
+    const TABS = [
+        { id: 'bubble', label: 'Bubble' },
+        { id: 'effects', label: 'Effects' },
+        { id: 'skin', label: 'Player skin' },
+        { id: 'account', label: 'Account' },
+    ] as const
+    const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+        const idx = TABS.findIndex((t) => t.id === tab)
+        let next = idx
+        if (event.key === 'ArrowRight') next = (idx + 1) % TABS.length
+        else if (event.key === 'ArrowLeft') next = (idx - 1 + TABS.length) % TABS.length
+        else if (event.key === 'Home') next = 0
+        else if (event.key === 'End') next = TABS.length - 1
+        else return
+        event.preventDefault()
+        setTab(TABS[next].id)
+        document.getElementById(`you-tab-${TABS[next].id}`)?.focus()
+    }
+
     return (
         <main className="you">
-            <h1>You</h1>
+            <header className="you-header">
+                <Avatar person={me} size={88} />
+                <div>
+                    <h1>{me.name}</h1>
+                    <p className="hint">Make your voice notes look like you.</p>
+                </div>
+            </header>
 
-            <section className="you-bubble">
-                <div className="you-preview-wrap">
-                    <div className="you-preview">
-                        <Avatar person={me} size={80} />
-                        <LyricsSpeechBubble
-                            style={me.bubble}
-                            lines={heroLines}
-                            elapsed={heroElapsed}
-                            lang={phrases.lang}
-                            onSeek={(sec) => setHeroElapsed(sec)}
-                            compact
-                        />
-                    </div>
-                    <div className="you-preview-bar">
-                        <p className="hint">Scroll or tap a line to scrub. This is how your voice notes play.</p>
-                        <Button
-                            type="button"
-                            className="text-button"
-                            onClick={() => setHeroPlaying((playing) => !playing)}
-                        >
-                            {heroPlaying ? 'Pause preview' : 'Play preview'}
-                        </Button>
-                    </div>
+            <div className="you-sticky">
+                <div className="you-card you-preview-card">
+            <div className="you-preview-wrap">
+                <div className="you-preview">
+                    <Avatar person={me} size={80} />
+                    <LyricsSpeechBubble
+                        style={me.bubble}
+                        lines={heroLines}
+                        elapsed={heroElapsed}
+                        lang={phrases.lang}
+                        onSeek={(sec) => setHeroElapsed(sec)}
+                        compact
+                    />
+                </div>
+                <div className="you-preview-bar">
+                    <p className="hint">Tap a line to scrub. This is how your voice notes play.</p>
+                    <Button
+                        type="button"
+                        className="text-button"
+                        onClick={() => setHeroPlaying((playing) => !playing)}
+                    >
+                        {heroPlaying ? 'Pause preview' : 'Play preview'}
+                    </Button>
+                </div>
+            </div>
                 </div>
                 {bubbleError && <p className="error" role="alert">{bubbleError}</p>}
+            </div>
 
+            <div className="you-tabs" role="tablist" aria-label="Customise">
+                {TABS.map((t) => (
+                    <button
+                        key={t.id}
+                        type="button"
+                        role="tab"
+                        id={`you-tab-${t.id}`}
+                        aria-selected={tab === t.id}
+                        aria-controls={`you-panel-${t.id}`}
+                        tabIndex={tab === t.id ? 0 : -1}
+                        onClick={() => setTab(t.id)}
+                        onKeyDown={onTabKey}
+                    >
+                        {t.label}
+                    </button>
+                ))}
+            </div>
+
+            <div className="you-panel" role="tabpanel" id="you-panel-bubble" aria-labelledby="you-tab-bubble" hidden={tab !== 'bubble'}>
+                <fieldset>
+                    <legend>Colour</legend>
+                    <div className="swatches">
+                        {BUBBLE_COLOURS.map((colour) => (
+                            <Button
+                                key={colour.name}
+                                type="button"
+                                style={{ background: colour.fill, color: colour.ink }}
+                                aria-label={colour.name}
+                                title={colour.name}
+                                aria-pressed={me.bubble.fill === colour.fill && me.bubble.ink === colour.ink}
+                                onClick={() => change({ fill: colour.fill, ink: colour.ink })}
+                            >
+                                Aa
+                            </Button>
+                        ))}
+                    </div>
+                    <div className="own-colours">
+                        <label><input type="color" value={me.bubble.fill} onChange={(event) => change({ fill: event.target.value })} /> Bubble</label>
+                        <label><input type="color" value={me.bubble.ink} onChange={(event) => change({ ink: event.target.value })} /> Words</label>
+                    </div>
+                    {!isReadable(me.bubble) && (
+                        <p className="error" role="status">These two are close in shade. Your family may struggle to read it.</p>
+                    )}
+                </fieldset>
+                <fieldset>
+                    <legend>Lettering</legend>
+                    <div className="choices">
+                        {BUBBLE_FONTS.map((font) => (
+                            <Button key={font.id} type="button" style={{ fontFamily: font.css }} aria-pressed={me.bubble.font === font.id} onClick={() => change({ font: font.id })}>
+                                {font.name}
+                            </Button>
+                        ))}
+                    </div>
+                </fieldset>
+                <fieldset>
+                    <legend>Pattern</legend>
+                    <div className="choices">
+                        {BUBBLE_PATTERNS.map((pattern) => (
+                            <Button
+                                key={pattern.id}
+                                type="button"
+                                className={`tile pattern-${pattern.id}`}
+                                style={bubbleVars(me.bubble)}
+                                aria-pressed={me.bubble.pattern === pattern.id}
+                                onClick={() => change({ pattern: pattern.id })}
+                            >
+                                {pattern.name}
+                            </Button>
+                        ))}
+                    </div>
+                </fieldset>
+            </div>
+
+            <div className="you-panel" role="tabpanel" id="you-panel-effects" aria-labelledby="you-tab-effects" hidden={tab !== 'effects'}>
                 <fieldset>
                     <legend>Next-line transition</legend>
                     <div className="fx-grid">
@@ -212,7 +316,6 @@ export default function YouPage() {
                         })}
                     </div>
                 </fieldset>
-
                 <fieldset>
                     <legend>Karaoke marker</legend>
                     <div className="fx-grid">
@@ -248,69 +351,19 @@ export default function YouPage() {
                         })}
                     </div>
                 </fieldset>
+            </div>
 
-                <fieldset>
-                    <legend>Colour</legend>
-                    <div className="swatches">
-                        {BUBBLE_COLOURS.map((colour) => (
-                            <Button
-                                key={colour.name}
-                                type="button"
-                                style={{ background: colour.fill, color: colour.ink }}
-                                aria-label={colour.name}
-                                title={colour.name}
-                                aria-pressed={me.bubble.fill === colour.fill && me.bubble.ink === colour.ink}
-                                onClick={() => change({ fill: colour.fill, ink: colour.ink })}
-                            >
-                                Aa
-                            </Button>
-                        ))}
-                    </div>
-                    <div className="own-colours">
-                        <label><input type="color" value={me.bubble.fill} onChange={(event) => change({ fill: event.target.value })} /> Bubble</label>
-                        <label><input type="color" value={me.bubble.ink} onChange={(event) => change({ ink: event.target.value })} /> Words</label>
-                    </div>
-                    {!isReadable(me.bubble) && (
-                        <p className="error" role="status">These two are close in shade. Your family may struggle to read it.</p>
-                    )}
-                </fieldset>
-
-                <fieldset>
-                    <legend>Lettering</legend>
-                    <div className="choices">
-                        {BUBBLE_FONTS.map((font) => (
-                            <Button key={font.id} type="button" style={{ fontFamily: font.css }} aria-pressed={me.bubble.font === font.id} onClick={() => change({ font: font.id })}>
-                                {font.name}
-                            </Button>
-                        ))}
-                    </div>
-                </fieldset>
-
-                <fieldset>
-                    <legend>Pattern</legend>
-                    <div className="choices">
-                        {BUBBLE_PATTERNS.map((pattern) => (
-                            <Button
-                                key={pattern.id}
-                                type="button"
-                                className={`tile pattern-${pattern.id}`}
-                                style={bubbleVars(me.bubble)}
-                                aria-pressed={me.bubble.pattern === pattern.id}
-                                onClick={() => change({ pattern: pattern.id })}
-                            >
-                                {pattern.name}
-                            </Button>
-                        ))}
-                    </div>
-                </fieldset>
-
+            <div className="you-panel" role="tabpanel" id="you-panel-skin" aria-labelledby="you-tab-skin" hidden={tab !== 'skin'}>
                 <fieldset>
                     <legend>CD player skin</legend>
                     <CdSkinPicker value={cdSkin} onChange={setCdSkin} />
                 </fieldset>
-            </section>
+            </div>
 
-            <section className="you-settings">
+            <div className="you-panel" role="tabpanel" id="you-panel-account" aria-labelledby="you-tab-account" hidden={tab !== 'account'}>
+                <div className="you-settings you-card">
+                    <section className="you-row">
+                        <h2>Profile</h2>
                 <PhotoPicker hasPhoto={Boolean(me.photo)} onChange={setMyPhoto} />
 
                 <form onSubmit={(event) => { event.preventDefault(); void attempt(() => rename(name.trim())) }}>
@@ -320,7 +373,9 @@ export default function YouPage() {
                         <Button type="submit" className="button quiet" disabled={name.trim() === me.name}>Save</Button>
                     </div>
                 </form>
-
+                    </section>
+                    <section className="you-row">
+                        <h2>Transcripts</h2>
                 <div>
                     <Label id="my-lang-label" editorRef={langRef}>Show transcripts in</Label>
                     <DropDownList
@@ -338,10 +393,13 @@ export default function YouPage() {
                     />
                     <p className="hint">{phrases.hint}</p>
                 </div>
-
-                {message && <p className={message.bad ? 'error' : 'hint'} role="status">{message.text}</p>}
-                <Button type="button" className="text-button" onClick={() => void leave()}>Sign out</Button>
-            </section>
+                    </section>
+                    {message && <p className={message.bad ? 'error' : 'hint'} role="status">{message.text}</p>}
+                    <section className="you-row">
+                        <Button type="button" className="you-signout" onClick={() => void leave()}>Sign out</Button>
+                    </section>
+                </div>
+            </div>
         </main>
     )
 }

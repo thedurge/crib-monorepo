@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import type { Person, ReactionEvent, Turn, VoiceNote } from '../../types'
 import { bubbleVars, defaultBubble } from '../../lib/bubbles'
 import { clock } from '../../lib/format'
-import { Avatar } from '../Avatar'
+import { useStore } from '../../lib/store'
+import { CdDisc } from '../cd/CdDisc'
+import { getCdSkin } from '../cd/cdSkins'
 import { buildConversationItems, type ConversationItem } from './turnBuilder'
 import './transcript.css'
 
@@ -19,6 +21,8 @@ export type TranscriptPlayerProps = {
     onTogglePlay: () => void
     onSeek: (sec: number) => void
     onClose: () => void
+    /** Optional: user id used to look up the persisted CD skin. */
+    meId?: string
 }
 
 type FocusTarget = {
@@ -84,6 +88,8 @@ export function TranscriptPlayer({
     onSeek,
     onClose,
 }: TranscriptPlayerProps) {
+    const { cdSkin } = useStore()
+    const skin = getCdSkin(cdSkin)
     const scrollRef = useRef<HTMLDivElement | null>(null)
     const itemRefs = useRef<Map<string, HTMLElement>>(new Map())
 
@@ -138,6 +144,32 @@ export function TranscriptPlayer({
     const safeTotal = Math.max(total, 0.01)
     const clampedPos = Math.min(Math.max(position, 0), safeTotal)
 
+    const activeIdx = activeId ? focusTargets.findIndex((t) => t.id === activeId) : -1
+    const stepLine = (dir: -1 | 1) => {
+        if (focusTargets.length === 0) return
+        const next = Math.min(
+            Math.max(activeIdx < 0 ? 0 : activeIdx + dir, 0),
+            focusTargets.length - 1,
+        )
+        onSeek(focusTargets[next].start)
+    }
+
+    const speakerTicks = useMemo(() => {
+        const ticks: number[] = []
+        let prev: string | null = null
+        for (const item of items) {
+            if (item.kind !== 'bubble' || item.lines.length === 0) continue
+            if (prev !== null && item.speakerId !== prev) ticks.push(item.lines[0].start)
+            prev = item.speakerId
+        }
+        return ticks
+    }, [items])
+
+    const heroPerson = useMemo(() => {
+        const first = items.find((i) => i.kind === 'bubble')
+        return first && first.kind === 'bubble' ? resolvePerson(people, first.speakerId) : undefined
+    }, [items, people])
+
     return (
         <div
             className="tp-backdrop"
@@ -148,19 +180,17 @@ export function TranscriptPlayer({
                 if (e.target === e.currentTarget) onClose()
             }}
         >
-            <div className="tp-card" onClick={(e) => e.stopPropagation()}>
+            <div
+                className={`tp-card ${skin.className}`}
+                style={skin.vars as CSSProperties}
+                onClick={(e) => e.stopPropagation()}
+            >
                 <header className="tp-header">
+                    <CdDisc person={heroPerson} size={96} spinning={playing} className="tp-hero-disc" />
                     <div className="tp-header-titles">
+                        <span className="tp-kicker">Now playing</span>
                         <h2 className="tp-title">{title || 'Transcript'}</h2>
                     </div>
-                    <button
-                        type="button"
-                        className="tp-close-btn"
-                        aria-label="Close transcript player"
-                        onClick={onClose}
-                    >
-                        ×
-                    </button>
                 </header>
 
                 <div className="tp-scroll" ref={scrollRef}>
@@ -188,9 +218,7 @@ export function TranscriptPlayer({
                                                 onClick={() => onSeek(item.start)}
                                             >
                                                 {speaker && item.pillType === 'interjection' && (
-                                                    <span className="tp-pill-speaker">
-                                                        {speaker.name}
-                                                    </span>
+                                                    <span className="tp-pill-speaker">{speaker.name}</span>
                                                 )}
                                                 <span className="tp-pill-text">{item.text}</span>
                                             </button>
@@ -208,11 +236,14 @@ export function TranscriptPlayer({
                                             hasActiveLine ? 'has-active-line' : ''
                                         }`}
                                     >
-                                        <div className="tp-avatar-col">
-                                            <Avatar person={person} size={32} />
-                                        </div>
                                         <div className="tp-bubble-col">
-                                            <span className="tp-speaker-name">{person.name}</span>
+                                            <span className="tp-speaker-chip">
+                                                <span
+                                                    className="tp-chip-dot"
+                                                    style={{ background: person.bubble.fill }}
+                                                />
+                                                {person.name}
+                                            </span>
                                             <div
                                                 className="tp-bubble"
                                                 style={bubbleVars(person.bubble)}
@@ -276,38 +307,69 @@ export function TranscriptPlayer({
                 </div>
 
                 <footer className="tp-controls">
-                    <button
-                        type="button"
-                        className="tp-play-btn"
-                        aria-label={playing ? 'Pause' : 'Play'}
-                        onClick={onTogglePlay}
-                    >
-                        {playing ? (
+                    <div className="tp-scrub-wrap">
+                        <input
+                            type="range"
+                            className="tp-scrub"
+                            min={0}
+                            max={safeTotal}
+                            step={0.05}
+                            value={clampedPos}
+                            aria-label="Seek playback position"
+                            onChange={(e) => onSeek(Number(e.target.value))}
+                        />
+                        <div className="tp-ticks" aria-hidden="true">
+                            {speakerTicks.map((t, i) => (
+                                <span
+                                    key={`${t}-${i}`}
+                                    className="tp-tick"
+                                    style={{ left: `${Math.min(100, (t / safeTotal) * 100)}%` }}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                    <div className="tp-deck">
+                        <button
+                            type="button"
+                            className="tp-deck-btn"
+                            aria-label="Previous line"
+                            onClick={() => stepLine(-1)}
+                        >
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-                                <rect x="6" y="4" width="4" height="16" rx="1.5" />
-                                <rect x="14" y="4" width="4" height="16" rx="1.5" />
+                                <path d="M6 5h2v14H6zM20 5v14L9 12z" />
                             </svg>
-                        ) : (
+                        </button>
+                        <button
+                            type="button"
+                            className="tp-deck-btn tp-play-btn"
+                            aria-label={playing ? 'Pause' : 'Play'}
+                            onClick={onTogglePlay}
+                        >
+                            {playing ? (
+                                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                                    <rect x="6" y="4" width="4" height="16" rx="1.5" />
+                                    <rect x="14" y="4" width="4" height="16" rx="1.5" />
+                                </svg>
+                            ) : (
+                                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                                    <path d="M7 4.5v15l13-7.5z" />
+                                </svg>
+                            )}
+                        </button>
+                        <button
+                            type="button"
+                            className="tp-deck-btn"
+                            aria-label="Next line"
+                            onClick={() => stepLine(1)}
+                        >
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-                                <path d="M7 4.5v15l13-7.5z" />
+                                <path d="M16 5h2v14h-2zM4 5l11 7-11 7z" />
                             </svg>
-                        )}
-                    </button>
-
-                    <input
-                        type="range"
-                        className="tp-scrub"
-                        min={0}
-                        max={safeTotal}
-                        step={0.05}
-                        value={clampedPos}
-                        aria-label="Seek playback position"
-                        onChange={(e) => onSeek(Number(e.target.value))}
-                    />
-
-                    <span className="tp-clock" aria-live="off">
-                        {clock(clampedPos)} / {clock(total)}
-                    </span>
+                        </button>
+                        <span className="tp-lcd tp-clock" aria-live="off">
+                            {clock(clampedPos)} / {clock(total)}
+                        </span>
+                    </div>
                 </footer>
             </div>
         </div>

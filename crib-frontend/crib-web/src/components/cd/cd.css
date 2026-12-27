@@ -36,7 +36,9 @@
     height: 100%;
     border-radius: 50%;
     overflow: hidden;
-    background: #ece7df;
+    background: linear-gradient(145deg, #f0f2f6, #dfe4ec);
+    border: 1.5px solid rgba(15, 23, 42, 0.14);
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -265,8 +267,8 @@
 .cd-case {
     position: relative;
     width: 100%;
-    min-height: 158px;
-    padding: 8px 8px 8px 14px;
+    min-height: 180px;
+    padding: 46px 0 32px 10px;
     border-radius: 9px;
     border: 1.5px solid rgba(152, 162, 178, 0.45);
     background: linear-gradient(
@@ -284,8 +286,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: space-between;
-    gap: 4px;
+    justify-content: center;
+    box-sizing: border-box;
     cursor: pointer;
     text-align: center;
     color: inherit;
@@ -351,17 +353,24 @@
         rgba(255, 255, 255, 0.18) 100%
     );
     transform-origin: left center;
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform-style: preserve-3d;
+    transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
     pointer-events: none;
     z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    padding: 8px 6px 6px;
+    box-sizing: border-box;
 }
 
 .cd-case.is-active .cd-case-lid {
-    transform: rotateY(-44deg);
+    transform: rotateY(-112deg);
 }
 
 .cd-case.is-returning .cd-case-lid {
-    animation: cd-case-lid-snap 220ms cubic-bezier(0.34, 1.56, 0.64, 1) 150ms both;
+    animation: cd-case-lid-snap 240ms cubic-bezier(0.34, 1.56, 0.64, 1) 360ms both;
 }
 
 /* Plastic diagonal glare */
@@ -385,7 +394,9 @@
     align-items: center;
     justify-content: center;
     width: 100%;
-    padding: 2px 0;
+    flex: 1;
+    min-height: 98px;
+    padding: 0;
     z-index: 1;
 }
 
@@ -407,21 +418,24 @@
 
 /* When loaded in the CD player, the case opens and the CD pops up & out */
 .cd-case.is-active .cd-case-disc-slot {
-    animation: cd-case-pop-out 280ms cubic-bezier(0.34, 1.4, 0.64, 1) 60ms forwards;
+    /* the disc is flown to the deck by a clone (see cdFlight.ts) */
+    opacity: 0;
+    transition: none;
 }
 
 /* When closed, the CD flips back into the tray before the lid snaps shut */
 .cd-case.is-returning .cd-case-disc-slot {
-    animation: cd-case-flip-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: cd-case-flip-in 240ms cubic-bezier(0.34, 1.56, 0.64, 1) 400ms both;
 }
 
 /* Torn-paper Caveat labels */
 .cd-torn-note {
     position: relative;
     z-index: 2;
-    max-width: 100%;
+    width: 100%;
+    flex-shrink: 0;
     box-sizing: border-box;
-    padding: 2px 10px 3px;
+    padding: 2px 8px 3px;
     background: linear-gradient(180deg, #fffdf6 0%, #f6eed9 100%);
     color: #2b231b;
     font-family: 'Caveat', cursive;
@@ -458,14 +472,15 @@
 }
 
 .cd-torn-note-top {
-    font-size: 0.98rem;
-    transform: rotate(-1.4deg);
+    max-height: 36px;
+    font-size: 0.92rem;
+    transform: rotate(-1.2deg);
 }
 
 .cd-torn-note-bottom {
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     color: #544636;
-    transform: rotate(1.1deg);
+    transform: rotate(1deg);
 }
 
 .cd-torn-note-text {
@@ -481,14 +496,15 @@
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     white-space: normal;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .cd-case-badge {
     position: absolute;
-    top: -6px;
-    right: -6px;
-    z-index: 3;
+    top: -9px;
+    left: 0;
+    z-index: 4;
     padding: 2px 7px;
     border-radius: 999px;
     background: #a8234f;
@@ -577,6 +593,7 @@
 }
 
 .cd-deck-well {
+    position: relative;
     width: 100%;
     height: 100%;
     border-radius: 50%;
@@ -591,7 +608,13 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    animation: cd-pop-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    /* wait for the flying CD to land, then settle with a little bounce */
+    animation: cd-pop-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1) 430ms both;
+}
+
+/* the flying clone stands in for the deck's own eject animation */
+.cd-flight-return .cd-deck-disc-eject {
+    display: none;
 }
 
 .cd-deck-lid-glare {
@@ -607,15 +630,20 @@
     pointer-events: none;
 }
 
-/* Empty spindle when idle */
+/* Center spindle — always visible through the CD hole and while idle/flying */
 .cd-deck-spindle {
-    position: relative;
-    width: 26px;
-    height: 26px;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
+    z-index: 2;
+    pointer-events: none;
 }
 
 .cd-deck-spindle-ring {
@@ -711,24 +739,26 @@
     width: 34px;
     height: 34px;
     border-radius: 50%;
-    border: none;
-    background: var(--cd-deck-btn-bg);
+    border: 1px solid var(--cd-deck-border);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.14)), var(--cd-deck-btn-bg);
     color: var(--cd-deck-btn-ink);
+    font: inherit;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     flex-shrink: 0;
-    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18);
-    transition: transform 140ms ease, opacity 140ms ease;
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -2px 3px rgba(0, 0, 0, 0.18);
+    transition: transform 70ms ease, box-shadow 70ms ease, opacity 140ms ease;
 }
 
 .cd-deck-play-btn:hover:not(:disabled) {
-    transform: scale(1.06);
+    filter: brightness(1.08);
 }
 
 .cd-deck-play-btn:active:not(:disabled) {
-    transform: scale(0.95);
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3), inset 0 2px 4px rgba(0, 0, 0, 0.32);
 }
 
 .cd-deck-play-btn:disabled {
@@ -737,25 +767,63 @@
 }
 
 .cd-deck-expand-btn {
-    height: 32px;
-    padding: 0 11px;
-    border-radius: 999px;
+    position: relative;
+    height: 30px;
+    padding: 0 10px 0 9px;
+    border-radius: 6px;
     border: 1px solid var(--cd-deck-border);
-    background: var(--cd-deck-lid);
+    background: linear-gradient(180deg, rgba(255,255,255,0.14), rgba(0,0,0,0.12)), var(--cd-deck-lid);
     color: var(--cd-deck-ink);
     font: inherit;
-    font-size: 0.76rem;
-    font-weight: 600;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     cursor: pointer;
-    transition: transform 140ms ease, background 140ms ease;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.35), inset 0 -2px 3px rgba(0,0,0,0.12);
+    transition: transform 70ms ease, box-shadow 70ms ease;
 }
 
-.cd-deck-expand-btn:hover {
-    transform: translateY(-1px);
+.cd-deck-key-led {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--cd-deck-muted);
+    box-shadow: inset 0 0 1px rgba(0,0,0,0.5);
+    transition: background 120ms ease, box-shadow 120ms ease;
 }
+
+.cd-deck-expand-btn:hover .cd-deck-key-led,
+.cd-deck-expand-btn:focus-visible .cd-deck-key-led,
+.cd-deck-expand-btn:active .cd-deck-key-led {
+    background: var(--cd-deck-accent);
+    box-shadow: 0 0 6px var(--cd-deck-accent);
+}
+
+.cd-deck-expand-btn:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 rgba(0,0,0,0.3), inset 0 2px 4px rgba(0,0,0,0.3);
+}
+
+.cd-deck-expand-btn:focus-visible {
+    outline: 2px solid var(--cd-deck-accent);
+    outline-offset: 2px;
+}
+
+/* Skin-specific deck chrome (live, driven by skin class) */
+.cd-deck.cd-skin-matte-obsidian {
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.05), transparent 40%), var(--cd-deck-bg);
+}
+.cd-deck.cd-skin-matte-obsidian .cd-deck-title { text-shadow: 0 0 8px color-mix(in srgb, var(--cd-deck-accent) 45%, transparent); }
+.cd-deck.cd-skin-mint-pop {
+    border-width: 2px;
+    border-radius: 28px;
+}
+.cd-deck.cd-skin-translucent-y2k .cd-deck-window { backdrop-filter: blur(6px); }
+.cd-deck.cd-skin-warm-vinyl .cd-deck-skin-tag { font-family: Georgia, serif; font-style: italic; }
+.cd-deck.cd-skin-silver-walkman .cd-deck-play-btn { box-shadow: 0 2px 0 rgba(0,0,0,0.35); }
 
 /* Mobile viewport polish (375px–430px) */
 @media (max-width: 430px) {
@@ -764,8 +832,8 @@
     }
 
     .cd-case {
-        min-height: 148px;
-        padding: 7px 7px 7px 12px;
+        min-height: 176px;
+        padding: 46px 6px 32px 16px;
     }
 
     .cd-torn-note-text {
@@ -827,11 +895,11 @@
 
 @keyframes cd-case-flip-in {
     0% {
-        transform: translateY(-28px) rotateY(180deg) scale(0.86);
-        opacity: 0.2;
+        transform: translateY(-6px) scale(0.9);
+        opacity: 0;
     }
-    70% {
-        transform: translateY(2px) rotateY(12deg) scale(1.03);
+    60% {
+        transform: translateY(2px) scale(1.06);
         opacity: 1;
     }
     100% {
@@ -842,10 +910,10 @@
 
 @keyframes cd-case-lid-snap {
     0% {
-        transform: rotateY(-44deg);
+        transform: rotateY(-112deg);
     }
-    82% {
-        transform: rotateY(3deg);
+    78% {
+        transform: rotateY(4deg);
     }
     100% {
         transform: rotateY(0deg);

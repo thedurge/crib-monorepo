@@ -2,9 +2,9 @@ import { type MutableRefObject, type ReactElement, useCallback, useEffect, useLa
 import { NavLink, useLocation, useOutlet } from 'react-router'
 import {
     markHeard,
+    closeTranscript,
     openTranscript,
     setIsPlaying,
-    stopPlaying,
     useStore,
     type NowPlaying,
 } from '../lib/store'
@@ -68,7 +68,7 @@ function PlaybackController({
 
     return (
         <TranscriptPlayer
-            title={item.title}
+            title={item.kind === 'voice-note' ? `Voice note from ${item.title}` : item.title}
             segments={liveSegments}
             turns={item.turns}
             reactions={item.reactions}
@@ -79,7 +79,7 @@ function PlaybackController({
             playing={playback.playing}
             onTogglePlay={playback.toggle}
             onSeek={playback.seek}
-            onClose={stopPlaying}
+            onClose={closeTranscript}
         />
     )
 }
@@ -221,7 +221,7 @@ export function Shell() {
     )
 
     return (
-        <div className={`shell ${isCall ? '' : 'has-dock'}`}>
+        <div className={`shell ${isCall ? 'shell-call' : 'has-dock'}`}>
             {isCall ? (
                 outlet
             ) : showCdDeck ? (
@@ -232,7 +232,7 @@ export function Shell() {
                             loaded={Boolean(nowPlaying)}
                             playing={Boolean(nowPlaying) && isPlaying}
                             trackKey={nowPlaying?.id ?? nowPlaying?.segments[0]?.id}
-                            title={nowPlaying?.title}
+                            title={nowPlaying?.kind === 'voice-note' ? `Voice note from ${nowPlaying.title}` : nowPlaying?.title}
                             subtitle={nowPlaying?.subtitle}
                             person={activePerson}
                             room={activeRoom}
