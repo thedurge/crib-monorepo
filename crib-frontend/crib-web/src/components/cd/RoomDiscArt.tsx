@@ -17,10 +17,10 @@ function getInitials(name: string): string {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
 
-function MemberCircle({ person, className = '' }: { person: Person; className?: string }) {
+function MemberCircle({ person, title, className = '' }: { person: Person; title?: string; className?: string }) {
     if (person.photo) {
         return (
-            <span className={`cd-room-bubble ${className}`.trim()} title={person.name}>
+            <span className={`cd-room-bubble ${className}`.trim()} title={title}>
                 <img src={person.photo} alt={person.name} className="cd-room-bubble-img" draggable={false} />
             </span>
         )
@@ -32,7 +32,7 @@ function MemberCircle({ person, className = '' }: { person: Person; className?: 
     }
 
     return (
-        <span className={`cd-room-bubble cd-room-bubble-initials ${className}`.trim()} style={style} title={person.name}>
+        <span className={`cd-room-bubble cd-room-bubble-initials ${className}`.trim()} style={style} title={title}>
             {getInitials(person.name)}
         </span>
     )
@@ -40,10 +40,12 @@ function MemberCircle({ person, className = '' }: { person: Person; className?: 
 
 export function RoomDiscArt({ room, people, size, className = '' }: RoomDiscArtProps) {
     const sizeStyle: CSSProperties | undefined = size ? { width: size, height: size } : undefined
+    // Hover text is always the room, never an individual member
+    const roomTitle = room?.name
 
     if (room?.photo) {
         return (
-            <div className={`cd-room-art cd-room-art-photo ${className}`.trim()} style={sizeStyle}>
+            <div className={`cd-room-art cd-room-art-photo ${className}`.trim()} style={sizeStyle} title={roomTitle}>
                 <img src={room.photo} alt={room.name} className="cd-room-art-img" draggable={false} />
             </div>
         )
@@ -58,7 +60,7 @@ export function RoomDiscArt({ room, people, size, className = '' }: RoomDiscArtP
     if (members.length === 1) {
         return (
             <div className={`cd-room-art cd-room-art-single ${className}`.trim()} style={sizeStyle}>
-                <MemberCircle person={members[0]} className="cd-room-bubble-full" />
+                <MemberCircle person={members[0]} title={roomTitle} className="cd-room-bubble-full" />
             </div>
         )
     }
@@ -84,12 +86,13 @@ export function RoomDiscArt({ room, people, size, className = '' }: RoomDiscArtP
             data-count={slotCount}
             style={sizeStyle}
             aria-label={room?.name ?? 'Room members'}
+            title={roomTitle}
         >
             {visible.map((member) => (
-                <MemberCircle key={member.id} person={member} />
+                <MemberCircle key={member.id} person={member} title={roomTitle} />
             ))}
             {overflow > 0 && (
-                <span className="cd-room-bubble cd-room-bubble-overflow" aria-label={`and ${overflow} more`}>
+                <span className="cd-room-bubble cd-room-bubble-overflow" title={roomTitle} aria-label={`and ${overflow} more`}>
                     +{overflow}
                 </span>
             )}
