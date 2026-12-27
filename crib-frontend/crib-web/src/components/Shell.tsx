@@ -278,7 +278,7 @@ export function Shell() {
                         </NavLink>
                         <NavLink to={`/you${demoSearch}`} className="lg-tab lg-tab-me">
                             <Avatar person={me} size={26} />
-                            <span className="lg-tab-label">{me.name}</span>
+                            <span className="lg-tab-label">You</span>
                         </NavLink>
                     </nav>
                 </div>

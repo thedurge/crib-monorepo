@@ -391,6 +391,21 @@ export async function loadNotes() {
 }
 
 export async function sendNote({ audioUrl, ...note }: NewNote & { audioUrl: string }) {
+    if (state.demo) {
+        const saved: VoiceNote = {
+            id: `vn-demo-${Date.now()}`,
+            roomId: note.roomId,
+            senderId: state.meId,
+            createdAt: new Date().toISOString(),
+            durationSec: note.durationSec,
+            peaks: note.peaks,
+            replyToId: note.replyToId,
+            audioUrl,
+            status: 'done',
+        }
+        set({ notes: [...state.notes, saved] })
+        return
+    }
     const saved = await uploadNote(note)
     const others = state.notes.filter((other) => other.id !== saved.id)
     set({ notes: [...others, { ...saved, audioUrl }] })
