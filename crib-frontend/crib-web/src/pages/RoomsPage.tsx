@@ -6,7 +6,7 @@ import { NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-rout
 import { RoomAvatar } from '../components/RoomAvatar'
 import { errorMessage } from '../lib/api'
 import { clock, dayLabel, timeOfDay } from '../lib/format'
-import { createRoom, isDuo, joinRoom, useStore } from '../lib/store'
+import { createRoom, joinRoom, useStore } from '../lib/store'
 import type { Room } from '../types'
 
 export default function RoomsPage() {
@@ -17,8 +17,6 @@ export default function RoomsPage() {
     const lastActive = (room: Room) =>
         notes.reduce((latest, note) => (note.roomId === room.id && note.createdAt > latest ? note.createdAt : latest), room.createdAt)
     const sorted = [...rooms].sort((a, b) => lastActive(b).localeCompare(lastActive(a)))
-    const groups = sorted.filter((room) => !isDuo(room))
-    const duos = sorted.filter(isDuo)
 
     return (
         <div className={`rooms ${roomId ? 'has-room' : ''}`}>
@@ -33,13 +31,7 @@ export default function RoomsPage() {
                 {rooms.length === 0 && !adding && (
                     <p className="notice">No rooms yet. Start one for your family, or join with a code someone sent you.</p>
                 )}
-                {groups.length > 0 && <ul>{groups.map((room) => <RoomLink key={room.id} room={room} />)}</ul>}
-                {duos.length > 0 && (
-                    <>
-                        <h2>Duos</h2>
-                        <ul>{duos.map((room) => <RoomLink key={room.id} room={room} />)}</ul>
-                    </>
-                )}
+                {sorted.length > 0 && <ul>{sorted.map((room) => <RoomLink key={room.id} room={room} />)}</ul>}
             </section>
             {roomId ? <Outlet key={roomId} /> : <p className="rooms-empty">Pick a room to hear what's been said.</p>}
         </div>

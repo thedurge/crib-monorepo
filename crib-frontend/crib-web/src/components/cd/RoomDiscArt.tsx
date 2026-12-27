@@ -38,7 +38,7 @@ function MemberCircle({ person, className = '' }: { person: Person; className?: 
     )
 }
 
-export function RoomDiscArt({ room, people, meId, size, className = '' }: RoomDiscArtProps) {
+export function RoomDiscArt({ room, people, size, className = '' }: RoomDiscArtProps) {
     const sizeStyle: CSSProperties | undefined = size ? { width: size, height: size } : undefined
 
     if (room?.photo) {
@@ -53,16 +53,6 @@ export function RoomDiscArt({ room, people, meId, size, className = '' }: RoomDi
     const members: Person[] = memberIds
         .map((id) => people?.[id])
         .filter((p): p is Person => Boolean(p))
-
-    // Duo: if 2 members and one of them is meId, show the other person full-bleed
-    if (members.length === 2 && meId && members.some((m) => m.id === meId)) {
-        const other = members.find((m) => m.id !== meId) ?? members[0]
-        return (
-            <div className={`cd-room-art cd-room-art-single ${className}`.trim()} style={sizeStyle}>
-                <MemberCircle person={other} className="cd-room-bubble-full" />
-            </div>
-        )
-    }
 
     // Single member
     if (members.length === 1) {

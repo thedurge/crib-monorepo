@@ -46,3 +46,4 @@ public record VoiceNoteDto(
     string? LanguageCode, string? AsSpoken, Dictionary<string, string> Translations,
     bool IsHeard,
     List<WordTimestamp>? Words = null);
+public record PaginatedNotesDto(List<VoiceNoteDto> Items, bool HasMore, DateTimeOffset? NextBefore);

@@ -8,7 +8,7 @@ import { AS_SPOKEN, inEnglishLetters, withoutScript } from './languages'
 import { MOCK_MEMORIES, MOCK_PEOPLE, MOCK_ROOMS, MOCK_VOICE_NOTES } from './mockData'
 import { supabase } from './supabase'
 import { deleteCallClip, fetchCallClips, translateClipSegment } from './callClips'
-import { downloadAudio, fetchNotes, markNoteHeard, translateNote, uploadNote } from './voiceNotes'
+import { downloadAudio, fetchNotes, fetchRoomNotes, markNoteHeard, translateNote, uploadNote } from './voiceNotes'
 import type { NewNote } from './voiceNotes'
 import type { BubbleStyle, CdPlayerSkinId, Invite, Member, Memory, Person, Profile, ReactionEvent, Room, RoomDetail, RoomSummary, Turn, VoiceNote } from '../types'
 
@@ -28,6 +28,12 @@ export type NowPlaying = {
     y: number
 }
 
+export type RoomPagination = {
+    hasMore: boolean
+    nextBefore: string | null
+    loading: boolean
+}
+
 type State = {
     // True once my profile and rooms have loaded.
     ready: boolean
@@ -36,6 +42,7 @@ type State = {
     people: Record<string, Person>
     rooms: Room[]
     notes: VoiceNote[]
+    roomPagination: Record<string, RoomPagination>
     memories: Memory[]
     unheard: string[]
     // Why saved voice notes could not be loaded, if they could not.
@@ -55,6 +62,7 @@ const EMPTY: State = {
     people: {},
     rooms: [],
     notes: [],
+    roomPagination: {},
     memories: [],
     unheard: [],
     notesError: null,
@@ -268,6 +276,19 @@ export async function createInvite(roomId: string): Promise<Invite> {
     return api<Invite>(`/api/rooms/${roomId}/invites`, { method: 'POST' })
 }
 
+export async function leaveRoom(roomId: string): Promise<void> {
+    if (!state.demo) {
+        await api<undefined>(`/api/rooms/${roomId}/leave`, { method: 'POST' })
+    }
+    const { [roomId]: _removed, ...restPagination } = state.roomPagination
+    set({
+        rooms: state.rooms.filter((room) => room.id !== roomId),
+        notes: state.notes.filter((note) => note.roomId !== roomId),
+        memories: state.memories.filter((memory) => memory.roomId !== roomId),
+        roomPagination: restPagination,
+    })
+}
+
 // See what others have changed: names, pictures, bubbles, and who is here.
 export async function refreshRoom(roomId: string) {
     if (state.demo) return
@@ -289,11 +310,6 @@ async function sendPhoto(path: string, photo: Blob | undefined): Promise<string 
 export async function setRoomPhoto(roomId: string, file: Blob | undefined) {
     const photo = await sendPhoto(`/api/rooms/${roomId}/photo`, file)
     set({ rooms: state.rooms.map((room) => (room.id === roomId ? { ...room, photo } : room)) })
-}
-
-// Two people in a room makes it a duo.
-export function isDuo(room: Room): boolean {
-    return room.memberIds.length === 2
 }
 
 // --- Me ----------------------------------------------------------------------------------
@@ -387,6 +403,77 @@ export async function loadNotes() {
         set({ people, notes: [...notes, ...justSent], unheard, notesError: null })
     } catch (err) {
         if (state.meId === meId) set({ notesError: errorMessage(err) })
+    }
+}
+
+// Load a page of notes for a specific room.
+// Without `before`, fetches the newest page. With `before`, prepends older notes.
+export async function loadRoomNotes(roomId: string, options?: { before?: string; limit?: number }) {
+    if (!state.ready || state.demo) return
+    const meId = state.meId
+    const prev = state.roomPagination[roomId] ?? { hasMore: false, nextBefore: null, loading: false }
+    if (prev.loading) return
+
+    set({
+        roomPagination: {
+            ...state.roomPagination,
+            [roomId]: { ...prev, loading: true },
+        },
+    })
+
+    try {
+        const page = await fetchRoomNotes(roomId, { before: options?.before, limit: options?.limit ?? 30 })
+        if (!state.ready || state.meId !== meId) return
+
+        const people = { ...state.people }
+        for (const { senderId } of page.items) {
+            people[senderId] ??= { id: senderId, name: 'Someone who left', bubble: defaultBubble(senderId) }
+        }
+
+        // Merge with existing notes for this room, keeping audioUrls already downloaded.
+        const currentById = new Map(state.notes.map((n) => [n.id, n]))
+        const merged = new Map<string, VoiceNote>()
+        for (const n of state.notes) {
+            if (n.roomId !== roomId) merged.set(n.id, n)
+        }
+        for (const n of page.items) {
+            merged.set(n.id, { ...n, audioUrl: currentById.get(n.id)?.audioUrl })
+        }
+        for (const n of state.notes) {
+            if (n.roomId === roomId && !merged.has(n.id)) merged.set(n.id, n)
+        }
+
+        const allNotes = [...merged.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        const newlyUnheard = page.items
+            .filter((n) => !n.isHeard && n.senderId !== meId)
+            .map((n) => n.id)
+        const unheardSet = new Set([...state.unheard, ...newlyUnheard])
+
+        // If this was a refresh of the newest page and we already had older notes loaded, keep the older pagination cursor.
+        const isOlderPage = Boolean(options?.before)
+        const nextHasMore = isOlderPage ? page.hasMore : (prev.nextBefore ? prev.hasMore : page.hasMore)
+        const nextBefore = isOlderPage ? page.nextBefore : (prev.nextBefore ?? page.nextBefore)
+
+        set({
+            people,
+            notes: allNotes,
+            unheard: [...unheardSet],
+            notesError: null,
+            roomPagination: {
+                ...state.roomPagination,
+                [roomId]: { hasMore: nextHasMore, nextBefore, loading: false },
+            },
+        })
+    } catch (err) {
+        if (state.meId === meId) {
+            set({
+                notesError: errorMessage(err),
+                roomPagination: {
+                    ...state.roomPagination,
+                    [roomId]: { ...prev, loading: false },
+                },
+            })
+        }
     }
 }
 
