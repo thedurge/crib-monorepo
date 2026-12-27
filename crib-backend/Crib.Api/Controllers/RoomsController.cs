@@ -139,4 +139,23 @@ public class RoomsController(CribDbContext db, ProfileService profiles, Pictures
 
         return new InviteDto(invite.Code, invite.ExpiresAt);
     }
+
+    // POST /api/rooms/{id}/leave: leave a room by removing my membership record.
+    [HttpPost("{id:guid}/leave")]
+    public async Task<IActionResult> Leave(Guid id, CancellationToken ct)
+    {
+        var userId = User.GetSupabaseUserId();
+
+        var membership = await db.RoomMembers
+            .SingleOrDefaultAsync(m => m.RoomId == id && m.UserId == userId, ct);
+        if (membership is null)
+        {
+            return NotFound(new { message = "Room not found." });
+        }
+
+        db.RoomMembers.Remove(membership);
+        await db.SaveChangesAsync(ct);
+
+        return NoContent();
+    }
 }

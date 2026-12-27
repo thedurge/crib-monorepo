@@ -50,6 +50,59 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
         return [.. notes.Select(n => ToDto(n, links, isHeard: n.SenderId == userId || heardIds.Contains(n.Id)))];
     }
 
+    // GET /api/rooms/{roomId}/notes: paginated notes for one room, oldest first.
+    [HttpGet("rooms/{roomId:guid}/notes")]
+    public async Task<ActionResult<PaginatedNotesDto>> GetRoomNotes(
+        Guid roomId,
+        [FromQuery] DateTimeOffset? before,
+        [FromQuery] int limit = 30,
+        CancellationToken ct = default)
+    {
+        var userId = User.GetSupabaseUserId();
+        if (!await db.RoomMembers.AnyAsync(m => m.RoomId == roomId && m.UserId == userId, ct))
+        {
+            return NotFound(new { message = "Room not found." });
+        }
+
+        var take = Math.Clamp(limit, 1, 100);
+        var query = MyNotes()
+            .AsNoTracking()
+            .Where(n => n.RoomId == roomId && n.Status != VoiceNoteStatus.Uploading);
+
+        if (before is not null)
+        {
+            query = query.Where(n => n.CreatedAt < before.Value);
+        }
+
+        var notes = await query
+            .OrderByDescending(n => n.CreatedAt)
+            .Take(take + 1)
+            .ToListAsync(ct);
+
+        var hasMore = notes.Count > take;
+        if (hasMore)
+        {
+            notes.RemoveAt(notes.Count - 1);
+        }
+        notes.Reverse();
+
+        var nextBefore = hasMore && notes.Count > 0 ? notes[0].CreatedAt : (DateTimeOffset?)null;
+
+        var noteIds = notes.Select(n => n.Id).ToList();
+        var heardIds = await db.VoiceNoteReads
+            .AsNoTracking()
+            .Where(r => r.UserId == userId && noteIds.Contains(r.NoteId))
+            .Select(r => r.NoteId)
+            .ToHashSetAsync(ct);
+
+        var links = await storage.CreateLinksAsync([.. notes.Select(n => n.AudioPath)], LinkLifetime, ct);
+        var items = notes
+            .Select(n => ToDto(n, links, isHeard: n.SenderId == userId || heardIds.Contains(n.Id)))
+            .ToList();
+
+        return new PaginatedNotesDto(items, hasMore, nextBefore);
+    }
+
     // POST /api/rooms/{roomId}/notes: start sending a note.
     [HttpPost("rooms/{roomId:guid}/notes")]
     [EnableRateLimiting("notes")]

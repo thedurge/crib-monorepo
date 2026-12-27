@@ -434,6 +434,7 @@ public sealed class SarvamClient : ISarvamClient
             - Snap start and end times cleanly to natural sentence/thought boundaries from the transcript segments.
             - Return between 1 and maxClips clips (fewer than maxClips is totally fine if the conversation is short or has only 1 clear highlight).
             - Include every speakerId who speaks between start and end.
+            - Keep every "title" ultra-short (max 5 words / 32 characters), playful, no quotes, and no trailing punctuation.
             - Be concise and decisive. Respond with STRICT JSON ONLY (no markdown, no explanation):
               {"clips":[{"title":"short playful title","reason":"one-sentence reason","start":0.0,"end":0.0,"speakerIds":["id1"],"highlightType":"clip_that|laughter|overlap|moment","score":0.9}]}
             """;
@@ -489,6 +490,7 @@ public sealed class SarvamClient : ISarvamClient
         var normalizedClips = (parsed?.Clips ?? [])
             .Select(c => c with
             {
+                Title = SanitizeClipTitle(c.Title),
                 SpeakerIds = c.SpeakerIds.Distinct(StringComparer.OrdinalIgnoreCase).ToList()
             })
             .ToList();
@@ -626,6 +628,35 @@ public sealed class SarvamClient : ISarvamClient
         }
 
         return trimmed.Trim();
+    }
+
+    private static string SanitizeClipTitle(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "Moment from your call";
+
+        var cleaned = raw.Trim().Trim('"', '\'', '“', '”', '‘', '’');
+        cleaned = string.Join(' ', cleaned.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+        cleaned = cleaned.TrimEnd('.', '!', '?', ',', ';', ':', '-', '—');
+
+        var words = cleaned.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length > 5)
+        {
+            cleaned = string.Join(' ', words.Take(5));
+        }
+
+        const int maxLen = 32;
+        if (cleaned.Length > maxLen)
+        {
+            cleaned = cleaned[..maxLen].TrimEnd();
+            var lastSpace = cleaned.LastIndexOf(' ');
+            if (lastSpace > maxLen / 2)
+            {
+                cleaned = cleaned[..lastSpace];
+            }
+        }
+
+        cleaned = cleaned.Trim().TrimEnd('.', '!', '?', ',', ';', ':', '-', '—');
+        return string.IsNullOrWhiteSpace(cleaned) ? "Moment from your call" : cleaned;
     }
 
     private sealed class SarvamSttRawResponse

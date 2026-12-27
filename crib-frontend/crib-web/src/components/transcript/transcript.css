@@ -1,0 +1,215 @@
+/* Transcript player — CD deck theme (vars come from cd-skin-* classes) */
+.tp-backdrop { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(14, 12, 18, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.tp-card { display: flex; flex-direction: column; width: 100%; max-width: 430px; height: min(90dvh, 760px); background: var(--cd-deck-bg, #d4dae2); color: var(--cd-deck-ink, #1d2430); border: 1px solid var(--cd-deck-border, rgba(0,0,0,.2)); border-radius: 28px; box-shadow: var(--cd-deck-shadow, 0 24px 64px rgba(0,0,0,.5)); overflow: hidden; }
+@media (max-width: 430px) { .tp-backdrop { padding: 8px; } .tp-card { height: 92dvh; border-radius: 22px; } }
+
+.tp-header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--cd-deck-lid, transparent); border-bottom: 1px solid var(--cd-deck-border); flex-shrink: 0; }
+.tp-hero-disc { flex-shrink: 0; box-shadow: 0 6px 16px rgba(0,0,0,.28); }
+.tp-header-titles { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.tp-kicker { font-size: .66rem; letter-spacing: .16em; text-transform: uppercase; color: var(--cd-deck-muted); }
+.tp-title { margin: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* Lyrics well */
+.tp-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px; background: var(--cd-deck-bg); color: var(--cd-deck-ink); scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 86%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 86%, transparent 100%); }
+.tp-scroll::-webkit-scrollbar { display: none; }
+.tp-timeline { display: flex; flex-direction: column; gap: 18px; padding: 34vh 0; }
+.tp-empty { text-align: center; color: var(--cd-deck-muted); font-size: .92rem; margin: 0; }
+
+.tp-row { display: flex; width: 100%; }
+.tp-row-left { justify-content: flex-start; }
+.tp-row-right { justify-content: flex-end; }
+.tp-bubble-col { display: flex; flex-direction: column; max-width: 92%; gap: 5px; }
+.tp-row-right .tp-bubble-col { align-items: flex-end; }
+.tp-speaker-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 6px; border-radius: 999px; background: var(--cd-deck-lid); border: 1px solid var(--cd-deck-border); color: var(--cd-deck-ink); font-size: .68rem; font-weight: 650; letter-spacing: .02em; }
+.tp-chip-dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+
+.tp-bubble { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 18px; background-color: var(--fill, #2f5d8a); color: var(--ink, #fff); font-family: var(--bubble-font, inherit); box-shadow: 0 6px 18px rgba(0,0,0,.2); }
+.tp-row-left .tp-bubble { border-bottom-left-radius: 6px; text-align: left; }
+.tp-row-right .tp-bubble { border-bottom-right-radius: 6px; text-align: right; }
+.tp-bubble[data-pattern='dots'] { background-image: radial-gradient(currentColor 1px, transparent 1px); background-size: 12px 12px; background-blend-mode: soft-light; }
+.tp-bubble[data-pattern='stripes'] { background-image: repeating-linear-gradient(-45deg, transparent, transparent 8px, rgba(255,255,255,.08) 8px, rgba(255,255,255,.08) 12px); }
+.tp-bubble[data-pattern='checks'] { background-image: linear-gradient(45deg, rgba(255,255,255,.07) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,.07) 25%, transparent 25%); background-size: 14px 14px; }
+.tp-bubble[data-pattern='kolam'] { background-image: radial-gradient(circle at 6px 6px, rgba(255,255,255,.12) 1.5px, transparent 1.5px); background-size: 14px 14px; }
+
+/* Lyric lines: active = large & full colour; others shrink and fade */
+.tp-line { display: block; width: 100%; padding: 2px 0; border: none; background: transparent; color: inherit; font: inherit; font-size: .95rem; line-height: 1.38; text-align: left; cursor: pointer; transform-origin: left center; transition: opacity 260ms ease, transform 260ms ease, font-size 260ms ease; }
+.tp-row-right .tp-line { transform-origin: right center; text-align: right; }
+.tp-line.is-active { opacity: 1; font-size: 1.28rem; font-weight: 650; line-height: 1.3; }
+.tp-line.is-dimmed { opacity: .5; transform: scale(.94); }
+.tp-line:hover { opacity: .95; }
+.tp-bubble:has(.tp-line.is-active) { transform: scale(1.02); }
+.tp-row:not(.has-active-line) .tp-bubble { opacity: .6; }
+.tp-row:not(.has-active-line) .tp-bubble:hover { opacity: 1; }
+.tp-word { transition: opacity 140ms ease; }
+.tp-line.is-active .tp-word { opacity: .6; }
+.tp-line.is-active .tp-word.is-said { opacity: .9; }
+.tp-line.is-active .tp-word.is-current { opacity: 1; font-weight: 750; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+/* Pills (reactions / interjections) */
+.tp-row-pill { justify-content: center; }
+.tp-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--cd-deck-border); background: var(--cd-deck-lid); color: var(--cd-deck-ink); font-size: .82rem; line-height: 1.2; cursor: pointer; transition: opacity 260ms ease, transform 200ms ease; }
+.tp-pill-reaction { border-color: var(--cd-deck-accent); }
+.tp-pill-speaker { font-weight: 650; opacity: .75; }
+.tp-pill.is-active { opacity: 1; transform: scale(1.12); }
+.tp-pill.is-dimmed { opacity: .5; transform: scale(.94); }
+.tp-pill:hover { opacity: .95; }
+
+/* Deck controls */
+.tp-controls { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px; background: var(--cd-deck-lid); border-top: 1px solid var(--cd-deck-border); flex-shrink: 0; }
+.tp-scrub-wrap { position: relative; display: flex; align-items: center; height: 22px; }
+.tp-scrub { position: relative; z-index: 1; width: 100%; margin: 0; accent-color: var(--cd-deck-accent); background: transparent; }
+.tp-ticks { position: absolute; left: 8px; right: 8px; top: 0; bottom: 0; pointer-events: none; }
+.tp-tick { position: absolute; top: 3px; bottom: 3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--cd-deck-muted); opacity: .55; }
+.tp-deck { display: flex; align-items: center; gap: 10px; }
+.tp-deck-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--cd-deck-border); background: var(--cd-deck-btn-bg); color: var(--cd-deck-btn-ink); cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.18); transition: transform 80ms ease, box-shadow 80ms ease; }
+.tp-deck-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.28); }
+.tp-play-btn { width: 52px; height: 44px; border-radius: 14px; }
+.tp-lcd { margin-left: auto; padding: 7px 10px; border-radius: 8px; background: var(--cd-deck-lcd-bg, #0f1a14); color: var(--cd-deck-lcd-ink, #8dffb0); border: 1px solid var(--cd-deck-border, rgba(0,0,0,.5)); box-shadow: inset 0 2px 5px rgba(0,0,0,.22); font-family: var(--cd-deck-lcd-font, ui-monospace, 'SF Mono', Menlo, monospace); font-size: .85rem; letter-spacing: .06em; font-variant-numeric: tabular-nums; text-shadow: var(--cd-deck-lcd-glow, none); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) { .tp-line, .tp-pill, .tp-bubble, .tp-deck-btn { transition: none; } }
+
+/* ==========================================================================
+   CD Player Skin Picker (Profile / YouPage)
+   ========================================================================== */
+
+.cd-skin-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+    width: 100%;
+}
+
+.cd-skin-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 16px;
+    border: 2px solid transparent;
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 160ms ease, transform 140ms ease, box-shadow 160ms ease;
+}
+
+.cd-skin-card:hover {
+    transform: translateY(-1px);
+}
+
+.cd-skin-card.is-selected,
+.cd-skin-card[aria-pressed='true'] {
+    border-color: #f4bf3f;
+    box-shadow: 0 0 0 3px rgba(244, 191, 63, 0.22);
+}
+
+.cd-skin-preview {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 68px;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.cd-skin-disc {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: conic-gradient(
+        from 0deg,
+        #d9e2ec,
+        #f8fafc,
+        #cbd5e1,
+        #e0f2fe,
+        #f3e8ff,
+        #d9e2ec
+    );
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6), 0 3px 8px rgba(0, 0, 0, 0.25);
+}
+
+.cd-skin-hole {
+    position: absolute;
+    inset: 15px;
+    border-radius: 50%;
+    background: #1e1b24;
+    border: 2px solid rgba(255, 255, 255, 0.65);
+}
+
+.cd-skin-led {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #4ade80;
+    box-shadow: 0 0 6px #4ade80;
+}
+
+.cd-skin-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.cd-skin-name {
+    font-size: 0.84rem;
+    font-weight: 650;
+    line-height: 1.2;
+}
+
+.cd-skin-tagline {
+    font-size: 0.72rem;
+    opacity: 0.7;
+    line-height: 1.2;
+}
+
+/* Skin-specific visual finishes */
+.cd-skin-silver-walkman .cd-skin-preview {
+    background: linear-gradient(135deg, #e2e6ec 0%, #aeb6c2 50%, #d4dae3 100%);
+}
+
+.cd-skin-translucent-y2k .cd-skin-preview {
+    background: linear-gradient(135deg, rgba(96, 165, 250, 0.55) 0%, rgba(192, 132, 252, 0.5) 100%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+
+.cd-skin-matte-obsidian .cd-skin-preview {
+    background: linear-gradient(145deg, #27272a 0%, #09090b 100%);
+}
+
+.cd-skin-matte-obsidian .cd-skin-led {
+    background: #f97316;
+    box-shadow: 0 0 6px #f97316;
+}
+
+.cd-skin-warm-vinyl .cd-skin-preview {
+    background: linear-gradient(135deg, #7c4a2d 0%, #4a2815 100%);
+}
+
+.cd-skin-warm-vinyl .cd-skin-disc {
+    background: repeating-radial-gradient(
+        circle,
+        #181512 0px,
+        #181512 2px,
+        #2b2520 3px,
+        #181512 4px
+    );
+}
+
+.cd-skin-warm-vinyl .cd-skin-hole {
+    background: #d97706;
+}
+
+.cd-skin-mint-pop .cd-skin-preview {
+    background: linear-gradient(135deg, #a7f3d0 0%, #5eead4 100%);
+}
+
+.cd-skin-mint-pop .cd-skin-led {
+    background: #ec4899;
+    box-shadow: 0 0 6px #ec4899;
+}

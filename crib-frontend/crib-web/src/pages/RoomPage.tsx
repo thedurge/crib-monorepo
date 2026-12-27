@@ -1,36 +1,45 @@
 import { Button } from '@progress/kendo-react-buttons'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
 import { NoteRow } from '../components/NoteRow'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { RecordBar } from '../components/RecordBar'
 import { RoomAvatar } from '../components/RoomAvatar'
+import { RoomSavedMemories } from '../components/layout'
 import { errorMessage } from '../lib/api'
 import { dayLabel, nameList } from '../lib/format'
-import { createInvite, isDuo, loadNotes, refreshRoom, setRoomPhoto, useStore } from '../lib/store'
+import { createInvite, leaveRoom, loadClips, loadRoomNotes, play, refreshRoom, setMemorySavedInRoom, setRoomPhoto, useStore } from '../lib/store'
 import { useWhoIsOnCall } from '../lib/useWhoIsOnCall'
-import type { Invite, Room, VoiceNote } from '../types'
+import type { Invite, Memory, Room, VoiceNote } from '../types'
 
 export default function RoomPage() {
     // The ":roomId" part of the address, as set up in App.tsx.
     const { roomId } = useParams()
-    const { rooms, notes, people, meId, unheard, notesError } = useStore()
+    const location = useLocation()
+    const { rooms, notes, roomPagination, people, meId, unheard, notesError, demo } = useStore()
+    const demoSearch = demo || new URLSearchParams(location.search).get('demo') === '1' ? '?demo=1' : ''
     const [replyToId, setReplyToId] = useState<string | null>(null)
     const [showDetails, setShowDetails] = useState(false)
     const scrollRef = useRef<HTMLDivElement>(null)
+    const prevScrollHeightRef = useRef<number | null>(null)
+    const lastNewestNoteIdRef = useRef<string | null>(null)
     const onCallIds = useWhoIsOnCall(roomId)
 
     const room = rooms.find((candidate) => candidate.id === roomId)
     const inRoom = notes.filter((note) => note.roomId === roomId)
+    const pagination = roomId ? roomPagination[roomId] : undefined
 
-    // Pick up what others have said, and any new names, pictures and bubbles,
+    // Pick up what others have said (paginated), and any new names, pictures and bubbles,
     // when the room opens and on coming back to this tab.
     useEffect(() => {
         const refresh = () => {
-            void loadNotes()
-            if (roomId) void refreshRoom(roomId)
+            if (roomId) {
+                void loadRoomNotes(roomId)
+                void refreshRoom(roomId)
+            }
+            void loadClips()
         }
         refresh()
         window.addEventListener('focus', refresh)
@@ -42,20 +51,42 @@ export default function RoomPage() {
         (note) => note.status === 'pending' && Date.now() - Date.parse(note.createdAt) < 5 * 60_000,
     )
     useEffect(() => {
-        if (!waiting) return
-        const timer = setInterval(() => void loadNotes(), 6000)
+        if (!waiting || !roomId) return
+        const timer = setInterval(() => void loadRoomNotes(roomId), 6000)
         return () => clearInterval(timer)
-    }, [waiting])
+    }, [waiting, roomId])
 
-    // Start at the newest note, and follow along when one is sent.
+    // Start at the newest note, and follow along when a new note arrives at the bottom.
+    // When older notes are prepended via pagination, preserve the user's scroll position.
     useEffect(() => {
-        scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
-    }, [inRoom.length])
+        const el = scrollRef.current
+        if (!el) return
+
+        if (prevScrollHeightRef.current !== null) {
+            const delta = el.scrollHeight - prevScrollHeightRef.current
+            el.scrollTop += delta
+            prevScrollHeightRef.current = null
+            return
+        }
+
+        const newestId = inRoom.at(-1)?.id ?? null
+        if (newestId !== lastNewestNoteIdRef.current) {
+            lastNewestNoteIdRef.current = newestId
+            el.scrollTo({ top: el.scrollHeight })
+        }
+    }, [inRoom])
+
+    async function handleLoadOlder() {
+        if (!roomId || !pagination?.nextBefore || pagination.loading) return
+        const el = scrollRef.current
+        prevScrollHeightRef.current = el ? el.scrollHeight : null
+        await loadRoomNotes(roomId, { before: pagination.nextBefore })
+    }
 
     if (!room) {
         return (
             <main className="rooms-empty">
-                <p>This room doesn't exist, or you're not in it. <Link to="/rooms">See your rooms</Link></p>
+                <p>This room doesn't exist, or you're not in it. <Link to={`/rooms${demoSearch}`}>See your rooms</Link></p>
             </main>
         )
     }
@@ -64,7 +95,7 @@ export default function RoomPage() {
         const note = inRoom.find((candidate) => candidate.id === id)
         return note && { note, sender: people[note.senderId] }
     }
-    const others = room.memberIds.filter((id) => id !== meId).map((id) => people[id].name)
+    const others = room.memberIds.filter((id) => id !== meId).map((id) => people[id]?.name ?? 'Someone')
 
     // Not me: right after I hang up, I can still be on the list for a moment.
     const onCall = onCallIds.filter((id) => id !== meId && people[id]).map((id) => people[id])
@@ -81,30 +112,44 @@ export default function RoomPage() {
         <>
             <main className="room">
                 <header className="room-head">
-                    <Link to="/rooms" className="room-back" aria-label="All rooms"><Icon name="back" /></Link>
-                    <RoomAvatar room={room} people={people} meId={meId} size={52} />
+                    <Link to={`/rooms${demoSearch}`} className="room-back" aria-label="All rooms"><Icon name="back" /></Link>
+                    <RoomAvatar room={room} people={people} meId={meId} size={44} />
                     <div className="room-title">
                         <h1>{room.name}</h1>
-                        {!isDuo(room) && <p>{others.length ? `You, ${nameList(others)}` : 'Only you so far'}</p>}
+                        <p>{others.length ? `You, ${nameList(others)}` : 'Only you so far'}</p>
                     </div>
-                    <Button type="button" className="text-button" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
-                        Details
+                    <Button type="button" className="text-button room-details-btn" aria-label="Details" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
+                        <span className="btn-label">Details</span>
+                        <span className="btn-icon" aria-hidden="true">⋯</span>
                     </Button>
                     <span className="sr-only" role="status">{callNews}</span>
-                    <Link to={`/rooms/${room.id}/call`} className={callNews ? 'button' : 'button quiet'} title={callNews || undefined}>
+                    <Link to={`/rooms/${room.id}/call${demoSearch}`} aria-label={callNews ? 'Join call' : 'Call'} className={callNews ? 'button room-call' : 'button quiet room-call'} title={callNews || undefined}>
                         {callNews ? (
                             <>
                                 <span className="on-call">{onCall.slice(0, 3).map((person) => <Avatar key={person.id} person={person} size={26} />)}</span>
-                                Join call
+                                <span className="btn-label">Join call</span>
+                                <span className="btn-icon" aria-hidden="true"><Icon name="phone" size={18} /></span>
                             </>
                         ) : (
-                            <><Icon name="phone" size={18} /> Call</>
+                            <><Icon name="phone" size={18} /> <span className="btn-label">Call</span></>
                         )}
                     </Link>
                 </header>
 
                 <div className="notes" ref={scrollRef}>
-                    {inRoom.length === 0 && !notesError && (
+                    {pagination?.hasMore && (
+                        <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0' }}>
+                            <Button
+                                type="button"
+                                className="button quiet"
+                                disabled={pagination.loading}
+                                onClick={() => void handleLoadOlder()}
+                            >
+                                {pagination.loading ? 'Loading...' : 'Load older notes'}
+                            </Button>
+                        </div>
+                    )}
+                    {inRoom.length === 0 && !notesError && !pagination?.loading && (
                         <p className="rooms-empty">Nobody has said anything here yet. Go first.</p>
                     )}
                     {days.map((day) => (
@@ -130,16 +175,18 @@ export default function RoomPage() {
                 {notesError && <p className="room-warning error" role="alert">{notesError}</p>}
                 <RecordBar roomId={room.id} replyTo={withSender(replyToId) ?? null} onCancelReply={() => setReplyToId(null)} />
             </main>
-            {showDetails && <RoomDetails room={room} onClose={() => setShowDetails(false)} />}
+            {showDetails && <RoomDetails room={room} demoSearch={demoSearch} onClose={() => setShowDetails(false)} />}
         </>
     )
 }
 
-function RoomDetails({ room, onClose }: { room: Room; onClose: () => void }) {
-    const { people, meId } = useStore()
+function RoomDetails({ room, demoSearch, onClose }: { room: Room; demoSearch: string; onClose: () => void }) {
+    const navigate = useNavigate()
+    const { people, meId, memories, nowPlaying, isPlaying } = useStore()
     const [invite, setInvite] = useState<Invite | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
+    const [confirmLeave, setConfirmLeave] = useState(false)
 
     async function invitePeople() {
         setBusy(true)
@@ -152,6 +199,18 @@ function RoomDetails({ room, onClose }: { room: Room; onClose: () => void }) {
         setBusy(false)
     }
 
+    async function handleLeaveRoom() {
+        setBusy(true)
+        setError(null)
+        try {
+            await leaveRoom(room.id)
+            navigate(`/rooms${demoSearch}`)
+        } catch (err) {
+            setError(errorMessage(err))
+            setBusy(false)
+        }
+    }
+
     return (
         <aside className="details" aria-label="Room details">
             <Button type="button" className="details-close" onClick={onClose} aria-label="Close details"><Icon name="close" /></Button>
@@ -161,14 +220,59 @@ function RoomDetails({ room, onClose }: { room: Room; onClose: () => void }) {
             <h2>Who's here</h2>
             <ul>
                 {room.memberIds.map((id) => (
-                    <li key={id}><Avatar person={people[id]} size={34} /> {people[id].name}{id === meId && ' (you)'}</li>
+                    <li key={id}><Avatar person={people[id]} size={34} /> {people[id]?.name ?? 'Someone'}{id === meId && ' (you)'}</li>
                 ))}
             </ul>
 
-            <Button type="button" className="button quiet" onClick={() => void invitePeople()} disabled={busy}>Invite someone</Button>
+            <Button type="button" className="button quiet" onClick={() => void invitePeople()} disabled={busy}>Add to room</Button>
             {invite && (
                 <p aria-live="polite">Share this code: <strong className="code">{invite.code}</strong> It works for 7 days.</p>
             )}
+
+            <h2>Memories</h2>
+            <RoomSavedMemories
+                room={room}
+                memories={memories}
+                people={people}
+                meId={meId}
+                activeMemoryId={nowPlaying?.kind === 'memory' ? (nowPlaying.id ?? null) : null}
+                playing={isPlaying}
+                onSelectMemory={(memory: Memory, rect?: DOMRect) => {
+                    void play({
+                        id: memory.id,
+                        kind: 'memory',
+                        roomId: memory.roomId,
+                        title: memory.tagline,
+                        subtitle: room.name,
+                        segments: memory.segments,
+                        turns: memory.turns,
+                        reactions: memory.reactions,
+                        transcriptOpen: false,
+                        x: rect ? rect.x + rect.width / 2 : 0,
+                        y: rect ? rect.y + rect.height / 2 : 0,
+                    })
+                }}
+                onUnsaveMemory={(memoryId, roomId) => void setMemorySavedInRoom(memoryId, roomId, false)}
+            />
+
+            <div style={{ marginTop: 16 }}>
+                {confirmLeave ? (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span>Leave this room?</span>
+                        <Button type="button" className="button" onClick={() => void handleLeaveRoom()} disabled={busy}>
+                            Yes, leave
+                        </Button>
+                        <Button type="button" className="button quiet" onClick={() => setConfirmLeave(false)} disabled={busy}>
+                            Cancel
+                        </Button>
+                    </div>
+                ) : (
+                    <Button type="button" className="button quiet" onClick={() => setConfirmLeave(true)} disabled={busy}>
+                        Leave room
+                    </Button>
+                )}
+            </div>
+
             {error && <p className="error" role="alert">{error}</p>}
         </aside>
     )

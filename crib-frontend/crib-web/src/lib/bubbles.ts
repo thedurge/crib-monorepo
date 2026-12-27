@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import type { BubbleFont, BubblePattern, BubbleStyle } from '../types'
+import type { BubbleFont, BubblePattern, BubbleStyle, KaraokeMarker, LyricsTransition } from '../types'
 
 // Each font only has some scripts, so its relatives for the other languages follow it.
 // The browser downloads only the ones it needs.
@@ -22,6 +22,20 @@ export const BUBBLE_PATTERNS: { id: BubblePattern; name: string }[] = [
     { id: 'checks', name: 'Checks' },
 ]
 
+export const LYRICS_TRANSITIONS: { id: LyricsTransition; name: string; tagline: string }[] = [
+    { id: 'glide', name: 'Smooth Glide', tagline: 'Fluid vertical drift' },
+    { id: 'spring', name: 'Spring Pop', tagline: 'Bouncy center snap' },
+    { id: 'focus', name: 'Focus Blur', tagline: 'Soft depth of field' },
+    { id: 'cascade', name: 'Cascade Flip', tagline: '3D roll into view' },
+]
+
+export const KARAOKE_MARKERS: { id: KaraokeMarker; name: string; tagline: string }[] = [
+    { id: 'sweep', name: 'Sweep Highlight', tagline: 'Smooth ink fill' },
+    { id: 'pill', name: 'Glow Pill', tagline: 'Sliding word badge' },
+    { id: 'underline', name: 'Underline Glide', tagline: 'Tracking glow bar' },
+    { id: 'spotlight', name: 'Spotlight Bounce', tagline: 'Pop & halo lift' },
+]
+
 export const BUBBLE_COLOURS: { name: string; fill: string; ink: string }[] = [
     { name: 'Marigold', fill: '#f4bf3f', ink: '#33240a' },
     { name: 'Rani pink', fill: '#b0275a', ink: '#ffffff' },
@@ -33,6 +47,14 @@ export const BUBBLE_COLOURS: { name: string; fill: string; ink: string }[] = [
     { name: 'Clay', fill: '#dd7444', ink: '#2a0f04' },
     { name: 'Pista', fill: '#cad8bb', ink: '#24331f' },
 ]
+
+export function resolveTransition(style?: BubbleStyle | null): LyricsTransition {
+    return style?.transition ?? 'glide'
+}
+
+export function resolveKaraoke(style?: BubbleStyle | null): KaraokeMarker {
+    return style?.karaoke ?? 'sweep'
+}
 
 export function bubbleVars(style: BubbleStyle): CSSProperties {
     return {
@@ -47,7 +69,7 @@ export function defaultBubble(personId: string): BubbleStyle {
     let sum = 0
     for (const char of personId) sum = (sum * 31 + char.charCodeAt(0)) % 9973
     const { fill, ink } = BUBBLE_COLOURS[sum % BUBBLE_COLOURS.length]
-    return { fill, ink, font: 'plain', pattern: 'none' }
+    return { fill, ink, font: 'plain', pattern: 'none', transition: 'glide', karaoke: 'sweep' }
 }
 
 function luminance(hex: string): number {

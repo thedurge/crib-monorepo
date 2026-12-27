@@ -11,6 +11,31 @@ export async function fetchNotes(): Promise<VoiceNote[]> {
     return (await api<ApiNote[]>('/api/notes')).map(toNote)
 }
 
+export type PaginatedNotes = {
+    items: VoiceNote[]
+    hasMore: boolean
+    nextBefore: string | null
+}
+
+// Paginated notes for a single room, oldest first within each page.
+export async function fetchRoomNotes(
+    roomId: string,
+    options?: { before?: string; limit?: number },
+): Promise<PaginatedNotes> {
+    const params = new URLSearchParams()
+    if (options?.before) params.set('before', options.before)
+    if (options?.limit) params.set('limit', String(options.limit))
+    const query = params.toString() ? `?${params.toString()}` : ''
+    const res = await api<{ items: ApiNote[]; hasMore: boolean; nextBefore: string | null }>(
+        `/api/rooms/${roomId}/notes${query}`,
+    )
+    return {
+        items: res.items.map(toNote),
+        hasMore: res.hasMore,
+        nextBefore: res.nextBefore,
+    }
+}
+
 // Matches VoiceNoteDto in the API.
 type ApiNote = Omit<VoiceNote, 'audioUrl' | 'audioLink' | 'replyToId'> & {
     audioUrl: string | null

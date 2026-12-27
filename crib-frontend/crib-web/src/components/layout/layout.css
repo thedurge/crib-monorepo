@@ -1,0 +1,266 @@
+/* --------------------------------------------------------------------------
+ * Shared CD Player Layout (top pinned deck + independently scrolling content)
+ * -------------------------------------------------------------------------- */
+
+.shared-cd-layout {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--paper, #fbfcf9);
+}
+
+.shared-cd-player-dock {
+    flex: 0 0 auto;
+    z-index: 10;
+    display: flex;
+    justify-content: center;
+    padding: 0.75rem 1rem;
+    background: var(--paper, #fbfcf9);
+    border-bottom: 1px solid var(--line, #d3dccf);
+}
+
+.shared-cd-player-inner {
+    width: 100%;
+    max-width: 560px;
+    display: flex;
+    justify-content: center;
+}
+
+.shared-cd-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* --------------------------------------------------------------------------
+ * Daily Memories Feed & Room Saved Memories Grid
+ * -------------------------------------------------------------------------- */
+
+.memories-feed,
+.room-saved {
+    padding: 1rem clamp(0.875rem, 3vw, 2rem) 2.5rem;
+    max-width: 1040px;
+    margin: 0 auto;
+}
+
+.memories-feed-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+    font-size: 0.85rem;
+    color: var(--ink-soft, #56655c);
+}
+
+.memories-feed-title {
+    font-weight: 600;
+    color: var(--ink, #1d2b24);
+}
+
+.memories-feed-refresh {
+    font-size: 0.8rem;
+    color: var(--ink-soft, #56655c);
+    white-space: nowrap;
+}
+
+.memories-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+@media (min-width: 720px) {
+    .memories-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.15rem;
+    }
+}
+
+@media (min-width: 1024px) {
+    .memories-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1.25rem;
+    }
+}
+
+.memories-grid-cell {
+    position: relative;
+    min-width: 0;
+    display: flex;
+    justify-content: center;
+}
+
+.memories-grid-cell .cd-case-wrap {
+    width: 100%;
+    max-width: 172px;
+}
+
+.room-tabs {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.4rem 1rem 0.6rem;
+    border-bottom: 1px solid var(--line, #d3dccf);
+}
+
+.room-tabs button {
+    padding: 0.3rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+ * Save to Room Button & Inline Picker
+ * -------------------------------------------------------------------------- */
+
+.memory-save-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.memory-save-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-height: 28px;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.1;
+    background: var(--wall, #dfe8da);
+    color: var(--ink, #1d2b24);
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+.memory-save-btn:hover {
+    background: var(--wall-deep, #cdd9c7);
+}
+
+.memory-save-btn.is-saved {
+    background: var(--bottle, #163a2e);
+    color: #fff;
+}
+
+.memory-save-icon {
+    font-size: 0.85em;
+    font-weight: 700;
+}
+
+.memory-save-picker {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    z-index: 30;
+    min-width: 190px;
+    max-width: 240px;
+    padding: 0.45rem;
+    border-radius: 10px;
+    border: 1px solid var(--line, #d3dccf);
+    background: #fff;
+    box-shadow: 0 10px 26px rgb(29 43 36 / 0.16);
+}
+
+.memory-save-picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.15rem 0.35rem 0.35rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--ink-soft, #56655c);
+    border-bottom: 1px solid var(--line, #d3dccf);
+}
+
+.memory-save-picker-close {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 1rem;
+    line-height: 1;
+    color: var(--ink-soft, #56655c);
+}
+
+.memory-save-picker-close:hover {
+    background: var(--wall, #dfe8da);
+    color: var(--ink, #1d2b24);
+}
+
+.memory-save-picker-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    margin-top: 0.3rem;
+    max-height: 180px;
+    overflow-y: auto;
+}
+
+.memory-save-picker-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.35rem 0.45rem;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    text-align: left;
+    color: var(--ink, #1d2b24);
+}
+
+.memory-save-picker-item:hover {
+    background: var(--wall, #dfe8da);
+}
+
+.memory-save-picker-item.is-saved {
+    background: #eef3eb;
+    font-weight: 600;
+    color: var(--bottle, #163a2e);
+}
+
+.memory-save-picker-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.memory-save-picker-check {
+    flex: none;
+    font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+ * Empty States
+ * -------------------------------------------------------------------------- */
+
+.memories-feed-empty,
+.room-saved-empty {
+    padding: 2.25rem 1.25rem;
+    text-align: center;
+    border-radius: 12px;
+    border: 1px dashed var(--line, #d3dccf);
+    background: rgb(223 232 218 / 0.25);
+    color: var(--ink-soft, #56655c);
+}
+
+.room-saved-empty-title {
+    font-family: var(--display, 'Baloo 2', sans-serif);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--ink, #1d2b24);
+    margin-bottom: 0.35rem;
+}
+
+.room-saved-empty-hint {
+    font-size: 0.9rem;
+    max-width: 44ch;
+    margin: 0 auto;
+}

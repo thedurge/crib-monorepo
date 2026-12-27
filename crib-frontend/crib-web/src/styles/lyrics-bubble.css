@@ -1,0 +1,492 @@
+/* ==========================================================================
+   Spotify-Lyrics-Style Speech Bubble, Transitions, Karaoke Markers & Customiser
+   ========================================================================== */
+
+.speech.speech-lyrics {
+    padding: 0.55rem 1.15rem;
+    border-radius: 22px;
+    overflow: visible;
+    position: relative;
+}
+
+.speech.speech-lyrics.is-compact {
+    padding: 0.35rem 0.85rem;
+    border-radius: 16px;
+}
+
+/* Focused ~3-line lyrics viewport */
+.lyrics-viewport {
+    position: relative;
+    height: 152px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        rgba(0, 0, 0, 0.45) 14%,
+        #000 32%,
+        #000 68%,
+        rgba(0, 0, 0, 0.45) 86%,
+        transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0%,
+        rgba(0, 0, 0, 0.45) 14%,
+        #000 32%,
+        #000 68%,
+        rgba(0, 0, 0, 0.45) 86%,
+        transparent 100%
+    );
+}
+
+.lyrics-viewport::-webkit-scrollbar {
+    display: none;
+}
+
+.speech-lyrics.is-compact .lyrics-viewport {
+    height: 108px;
+}
+
+.lyrics-viewport.is-interactive {
+    cursor: grab;
+}
+
+.lyrics-viewport.is-interactive:active {
+    cursor: grabbing;
+}
+
+/* Track with vertical centering padding so first & last lines can sit in center */
+.lyrics-track {
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+    padding: 52px 0;
+}
+
+.speech-lyrics.is-compact .lyrics-track {
+    gap: 0.25rem;
+    padding: 36px 0;
+}
+
+/* Individual lyric line */
+.lyrics-line {
+    position: relative;
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 0.22rem 0.35rem;
+    border-radius: 10px;
+    font-size: 1.24rem;
+    line-height: 1.32;
+    font-weight: 500;
+    color: var(--ink);
+    transform-origin: left center;
+    will-change: transform, opacity, filter;
+    user-select: none;
+}
+
+.speech-lyrics.is-compact .lyrics-line {
+    font-size: 0.96rem;
+    line-height: 1.28;
+    padding: 0.14rem 0.25rem;
+}
+
+.lyrics-viewport.is-interactive .lyrics-line {
+    cursor: pointer;
+}
+
+.lyrics-viewport.is-interactive .lyrics-line:hover {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.lyrics-line-inner {
+    position: relative;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.28em;
+    row-gap: 0.08em;
+}
+
+.lyrics-word {
+    position: relative;
+    z-index: 1;
+    display: inline-block;
+    transition: opacity 160ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), text-shadow 180ms ease;
+}
+
+/* Scrubbing pill badge when user manually scrolls */
+.lyrics-scrub-pill {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    z-index: 4;
+    padding: 0.14rem 0.55rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 88%, var(--fill));
+    color: var(--fill);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.lyrics-scrub-pill.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.lyrics-hint {
+    margin-top: 0.35rem;
+    padding: 0 0.35rem 0.2rem;
+    font-size: 0.88rem;
+    opacity: 0.85;
+}
+
+/* ==========================================================================
+   Next-Line Transition Effects (4 distinct styles)
+   ========================================================================== */
+
+/* 1. Smooth Glide (Spotify-classic fluid drift & scale) */
+.lyrics-transition-glide .lyrics-line {
+    opacity: 0.38;
+    transform: scale(0.92);
+    transition:
+        opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lyrics-transition-glide .lyrics-line.is-past {
+    opacity: 0.44;
+    transform: scale(0.93) translateY(-1px);
+}
+
+.lyrics-transition-glide .lyrics-line.is-active {
+    opacity: 1;
+    font-weight: 700;
+    transform: scale(1.03);
+}
+
+/* 2. Spring Pop (Bouncy overshoot snap into center focus) */
+.lyrics-transition-spring .lyrics-line {
+    opacity: 0.34;
+    transform: scale(0.86) translateY(5px);
+    transition:
+        opacity 300ms ease-out,
+        transform 480ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.lyrics-transition-spring .lyrics-line.is-past {
+    opacity: 0.38;
+    transform: scale(0.88) translateY(-5px);
+}
+
+.lyrics-transition-spring .lyrics-line.is-active {
+    opacity: 1;
+    font-weight: 700;
+    transform: scale(1.06) translateY(0);
+}
+
+/* 3. Focus Blur (Depth-of-field blur on surrounding lines) */
+.lyrics-transition-focus .lyrics-line {
+    opacity: 0.36;
+    filter: blur(1.8px);
+    transform: scale(0.94);
+    transition:
+        opacity 360ms ease,
+        filter 380ms ease,
+        transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lyrics-transition-focus .lyrics-line.is-past {
+    opacity: 0.32;
+    filter: blur(2.1px);
+}
+
+.lyrics-transition-focus .lyrics-line.is-active {
+    opacity: 1;
+    filter: blur(0);
+    font-weight: 700;
+    transform: scale(1.03);
+}
+
+/* 4. Cascade Flip (Subtle 3D perspective roll into center) */
+.lyrics-transition-cascade {
+    perspective: 520px;
+}
+
+.lyrics-transition-cascade .lyrics-line {
+    opacity: 0.32;
+    transform: rotateX(-24deg) translateY(8px) scale(0.92);
+    transform-origin: center center;
+    transition:
+        opacity 360ms ease,
+        transform 440ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.lyrics-transition-cascade .lyrics-line.is-past {
+    opacity: 0.36;
+    transform: rotateX(20deg) translateY(-6px) scale(0.92);
+}
+
+.lyrics-transition-cascade .lyrics-line.is-active {
+    opacity: 1;
+    font-weight: 700;
+    transform: rotateX(0deg) translateY(0) scale(1.03);
+}
+
+/* ==========================================================================
+   Karaoke Marker Styles (4 distinct styles)
+   ========================================================================== */
+
+/* Sliding marker element positioned behind/under the active word */
+.karaoke-slider {
+    position: absolute;
+    pointer-events: none;
+    z-index: 0;
+    left: var(--kx, 0px);
+    top: var(--ky, 0px);
+    width: var(--kw, 0px);
+    height: var(--kh, 0px);
+    opacity: 0;
+    transition:
+        left 170ms cubic-bezier(0.22, 1, 0.36, 1),
+        top 170ms cubic-bezier(0.22, 1, 0.36, 1),
+        width 170ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 170ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 160ms ease;
+}
+
+.lyrics-line.is-active .karaoke-slider.is-ready {
+    opacity: 1;
+}
+
+/* 1. Sweep Highlight */
+.lyrics-karaoke-sweep .lyrics-line.is-active .lyrics-word {
+    opacity: 0.42;
+}
+
+.lyrics-karaoke-sweep .lyrics-line.is-active .lyrics-word.is-said {
+    opacity: 1;
+}
+
+.lyrics-karaoke-sweep .lyrics-line.is-active .lyrics-word.is-current {
+    opacity: 1;
+    text-shadow: 0 0 12px color-mix(in srgb, var(--ink) 26%, transparent);
+}
+
+.lyrics-karaoke-sweep .karaoke-slider {
+    display: none;
+}
+
+/* 2. Glow Pill */
+.lyrics-karaoke-pill .lyrics-line.is-active .lyrics-word {
+    opacity: 0.52;
+    padding: 0 0.08em;
+}
+
+.lyrics-karaoke-pill .lyrics-line.is-active .lyrics-word.is-said {
+    opacity: 0.92;
+}
+
+.lyrics-karaoke-pill .lyrics-line.is-active .lyrics-word.is-current {
+    opacity: 1;
+    color: var(--fill);
+}
+
+.lyrics-karaoke-pill .karaoke-slider {
+    border-radius: 999px;
+    background: var(--ink);
+    box-shadow: 0 3px 12px color-mix(in srgb, var(--ink) 32%, transparent);
+    transform: translate(-5px, -1px);
+    width: calc(var(--kw, 0px) + 10px);
+    height: calc(var(--kh, 0px) + 2px);
+}
+
+/* 3. Underline Glide */
+.lyrics-karaoke-underline .lyrics-line.is-active .lyrics-word {
+    opacity: 0.5;
+}
+
+.lyrics-karaoke-underline .lyrics-line.is-active .lyrics-word.is-said,
+.lyrics-karaoke-underline .lyrics-line.is-active .lyrics-word.is-current {
+    opacity: 1;
+}
+
+.lyrics-karaoke-underline .karaoke-slider {
+    top: calc(var(--ky, 0px) + var(--kh, 0px) - 2px);
+    height: 3.5px;
+    border-radius: 999px;
+    background: var(--ink);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+/* 4. Spotlight Bounce */
+.lyrics-karaoke-spotlight .lyrics-line.is-active .lyrics-word {
+    opacity: 0.45;
+}
+
+.lyrics-karaoke-spotlight .lyrics-line.is-active .lyrics-word.is-said {
+    opacity: 0.88;
+}
+
+.lyrics-karaoke-spotlight .lyrics-line.is-active .lyrics-word.is-current {
+    opacity: 1;
+    transform: translateY(-2.5px) scale(1.09);
+    text-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 38%, transparent);
+}
+
+.lyrics-karaoke-spotlight .karaoke-slider {
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--ink) 16%, transparent);
+    filter: blur(4px);
+    transform: translate(-4px, -2px);
+    width: calc(var(--kw, 0px) + 8px);
+    height: calc(var(--kh, 0px) + 4px);
+}
+
+/* ==========================================================================
+   YouPage — Chat Bubble Customisation Cards & Preview Controls
+   ========================================================================== */
+
+.you-preview-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.you-preview {
+    display: flex;
+    align-items: flex-end;
+    gap: 1.4rem;
+}
+
+.you-preview .speech-lyrics {
+    flex: 1;
+    min-width: 0;
+}
+
+.you-preview-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
+}
+
+.fx-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+}
+
+@media (max-width: 560px) {
+    .fx-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .lyrics-viewport {
+        height: 132px;
+    }
+
+    .lyrics-line {
+        font-size: 1.08rem;
+    }
+}
+
+.fx-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.6rem;
+    border-radius: 14px;
+    border: 1.5px solid var(--line);
+    background: var(--paper);
+    text-align: left;
+    transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.fx-card:hover {
+    border-color: color-mix(in srgb, var(--bottle) 45%, var(--line));
+    transform: translateY(-1px);
+}
+
+.fx-card[aria-pressed='true'] {
+    border-color: var(--bottle);
+    box-shadow: 0 4px 16px rgb(22 58 46 / 0.12);
+}
+
+.fx-card-preview {
+    width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    background-color: var(--fill);
+    color: var(--ink);
+    font-family: var(--bubble-font);
+    pointer-events: none;
+}
+
+.fx-card-preview .speech.speech-lyrics {
+    border-radius: 10px;
+    padding: 0.25rem 0.65rem;
+}
+
+.fx-card-preview .speech-tail {
+    display: none;
+}
+
+.fx-card-preview .lyrics-viewport {
+    height: 82px;
+}
+
+.fx-card-preview .lyrics-track {
+    padding: 26px 0;
+    gap: 0.18rem;
+}
+
+.fx-card-preview .lyrics-line {
+    font-size: 0.84rem;
+    line-height: 1.25;
+    padding: 0.1rem 0.2rem;
+}
+
+.fx-card-meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding: 0 0.15rem;
+}
+
+.fx-card-meta strong {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.fx-card-meta span {
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+}
+
+.fx-playing-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--rani);
+    margin-right: 0.35rem;
+    vertical-align: middle;
+    animation: fx-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes fx-pulse {
+    0%, 100% { opacity: 0.35; transform: scale(0.85); }
+    50% { opacity: 1; transform: scale(1.2); }
+}

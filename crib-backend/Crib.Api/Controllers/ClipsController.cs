@@ -18,14 +18,23 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
     private static readonly HashSet<string> Languages =
         ["en-IN", "hi-IN", "kn-IN", "ta-IN", "te-IN", "ml-IN", "mr-IN", "bn-IN", "gu-IN", "pa-IN", "od-IN"];
 
-    // GET /api/clips: recent clips across all my rooms, newest first, with signed audio links.
+    // GET /api/clips: recent clips across all my rooms (created in or shared to), newest first, with signed audio links.
     [HttpGet]
     public async Task<List<CallClipDto>> GetMyClips(CancellationToken ct)
     {
         var userId = User.GetSupabaseUserId();
+        var myRoomIds = await db.RoomMembers
+            .AsNoTracking()
+            .Where(m => m.UserId == userId)
+            .Select(m => m.RoomId)
+            .ToListAsync(ct);
+
+        var myRoomSet = myRoomIds.ToHashSet();
+
         var clips = await db.CallClips
             .AsNoTracking()
-            .Where(c => c.Room.Members.Any(m => m.UserId == userId))
+            .Include(c => c.SavedInRooms)
+            .Where(c => myRoomIds.Contains(c.RoomId) || c.SavedInRooms.Any(s => myRoomIds.Contains(s.RoomId)))
             .OrderByDescending(c => c.CreatedAt)
             .Take(50)
             .ToListAsync(ct);
@@ -45,8 +54,57 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
             c.SpeakerIds, c.CreatedAt,
             [.. c.Segments.Select(s => new CallClipSegmentDto(
                 s.Id, s.SenderId, links.GetValueOrDefault(s.AudioPath),
-                s.StartSec, s.EndSec, s.DurationSec, s.Peaks, s.LanguageCode, s.AsSpoken, s.Translations))]
+                s.StartSec, s.EndSec, s.DurationSec, s.Peaks, s.LanguageCode, s.AsSpoken, s.Translations))],
+            [.. c.SavedInRooms.Where(s => myRoomSet.Contains(s.RoomId)).Select(s => s.RoomId)]
         ))];
+    }
+
+    // POST /api/clips/{clipId}/rooms/{roomId}: save/share a memory to a room for everyone in it.
+    [HttpPost("{clipId:guid}/rooms/{roomId:guid}")]
+    public async Task<IActionResult> SaveToRoom(Guid clipId, Guid roomId, CancellationToken ct)
+    {
+        var userId = User.GetSupabaseUserId();
+        var inTargetRoom = await db.RoomMembers.AnyAsync(m => m.RoomId == roomId && m.UserId == userId, ct);
+        if (!inTargetRoom) return NotFound(new { message = "Room not found." });
+
+        var canAccessClip = await db.CallClips.AnyAsync(
+            c => c.Id == clipId && (
+                c.Room.Members.Any(m => m.UserId == userId) ||
+                c.SavedInRooms.Any(s => s.Room.Members.Any(m => m.UserId == userId))),
+            ct);
+        if (!canAccessClip) return NotFound(new { message = "Clip not found." });
+
+        var exists = await db.RoomSavedClips.AnyAsync(s => s.RoomId == roomId && s.ClipId == clipId, ct);
+        if (!exists)
+        {
+            db.RoomSavedClips.Add(new RoomSavedClip
+            {
+                RoomId = roomId,
+                ClipId = clipId,
+                SavedByUserId = userId,
+            });
+            await db.SaveChangesAsync(ct);
+        }
+
+        return NoContent();
+    }
+
+    // DELETE /api/clips/{clipId}/rooms/{roomId}: remove a saved memory from a room.
+    [HttpDelete("{clipId:guid}/rooms/{roomId:guid}")]
+    public async Task<IActionResult> UnsaveFromRoom(Guid clipId, Guid roomId, CancellationToken ct)
+    {
+        var userId = User.GetSupabaseUserId();
+        var inTargetRoom = await db.RoomMembers.AnyAsync(m => m.RoomId == roomId && m.UserId == userId, ct);
+        if (!inTargetRoom) return NotFound(new { message = "Room not found." });
+
+        var saved = await db.RoomSavedClips.SingleOrDefaultAsync(s => s.RoomId == roomId && s.ClipId == clipId, ct);
+        if (saved is not null)
+        {
+            db.RoomSavedClips.Remove(saved);
+            await db.SaveChangesAsync(ct);
+        }
+
+        return NoContent();
     }
 
     // POST /api/clips/{clipId}/segments/{segmentId}/translations/{language}: translated once, then remembered.
@@ -62,9 +120,14 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
         var userId = User.GetSupabaseUserId();
         var clip = await db.CallClips
             .Include(c => c.Room).ThenInclude(r => r.Members)
+            .Include(c => c.SavedInRooms).ThenInclude(s => s.Room).ThenInclude(r => r.Members)
             .SingleOrDefaultAsync(c => c.Id == clipId, ct);
 
-        if (clip is null || !clip.Room.Members.Any(m => m.UserId == userId))
+        var canAccess = clip is not null && (
+            clip.Room.Members.Any(m => m.UserId == userId) ||
+            clip.SavedInRooms.Any(s => s.Room.Members.Any(m => m.UserId == userId)));
+
+        if (!canAccess)
             return NotFound(new { message = "Clip not found." });
 
         var idx = clip.Segments.FindIndex(s => s.Id == segmentId);
@@ -102,9 +165,14 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
         var userId = User.GetSupabaseUserId();
         var clip = await db.CallClips
             .Include(c => c.Room).ThenInclude(r => r.Members)
+            .Include(c => c.SavedInRooms).ThenInclude(s => s.Room).ThenInclude(r => r.Members)
             .SingleOrDefaultAsync(c => c.Id == clipId, ct);
 
-        if (clip is null || !clip.Room.Members.Any(m => m.UserId == userId))
+        var canAccess = clip is not null && (
+            clip.Room.Members.Any(m => m.UserId == userId) ||
+            clip.SavedInRooms.Any(s => s.Room.Members.Any(m => m.UserId == userId)));
+
+        if (!canAccess)
             return NotFound(new { message = "Clip not found." });
 
         if (!clip.SpeakerIds.Contains(userId) && clip.Room.CreatedBy != userId)

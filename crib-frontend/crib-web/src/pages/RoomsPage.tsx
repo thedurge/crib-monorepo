@@ -2,11 +2,11 @@ import { Button } from '@progress/kendo-react-buttons'
 import { Input } from '@progress/kendo-react-inputs'
 import { Label } from '@progress/kendo-react-labels'
 import { useState } from 'react'
-import { NavLink, Outlet, useNavigate, useParams } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { RoomAvatar } from '../components/RoomAvatar'
 import { errorMessage } from '../lib/api'
 import { clock, dayLabel, timeOfDay } from '../lib/format'
-import { createRoom, isDuo, joinRoom, useStore } from '../lib/store'
+import { createRoom, joinRoom, useStore } from '../lib/store'
 import type { Room } from '../types'
 
 export default function RoomsPage() {
@@ -17,8 +17,6 @@ export default function RoomsPage() {
     const lastActive = (room: Room) =>
         notes.reduce((latest, note) => (note.roomId === room.id && note.createdAt > latest ? note.createdAt : latest), room.createdAt)
     const sorted = [...rooms].sort((a, b) => lastActive(b).localeCompare(lastActive(a)))
-    const groups = sorted.filter((room) => !isDuo(room))
-    const duos = sorted.filter(isDuo)
 
     return (
         <div className={`rooms ${roomId ? 'has-room' : ''}`}>
@@ -33,13 +31,7 @@ export default function RoomsPage() {
                 {rooms.length === 0 && !adding && (
                     <p className="notice">No rooms yet. Start one for your family, or join with a code someone sent you.</p>
                 )}
-                {groups.length > 0 && <ul>{groups.map((room) => <RoomLink key={room.id} room={room} />)}</ul>}
-                {duos.length > 0 && (
-                    <>
-                        <h2>Duos</h2>
-                        <ul>{duos.map((room) => <RoomLink key={room.id} room={room} />)}</ul>
-                    </>
-                )}
+                {sorted.length > 0 && <ul>{sorted.map((room) => <RoomLink key={room.id} room={room} />)}</ul>}
             </section>
             {roomId ? <Outlet key={roomId} /> : <p className="rooms-empty">Pick a room to hear what's been said.</p>}
         </div>
@@ -47,7 +39,9 @@ export default function RoomsPage() {
 }
 
 function RoomLink({ room }: { room: Room }) {
-    const { people, meId, notes, unheard } = useStore()
+    const { people, meId, notes, unheard, demo } = useStore()
+    const location = useLocation()
+    const demoSearch = demo || new URLSearchParams(location.search).get('demo') === '1' ? '?demo=1' : ''
     const inRoom = notes.filter((note) => note.roomId === room.id)
     const last = inRoom.at(-1)
     const fresh = inRoom.filter((note) => unheard.includes(note.id)).length
@@ -55,7 +49,7 @@ function RoomLink({ room }: { room: Room }) {
 
     return (
         <li>
-            <NavLink to={`/rooms/${room.id}`} className="room-link">
+            <NavLink to={`/rooms/${room.id}${demoSearch}`} className="room-link">
                 <RoomAvatar room={room} people={people} meId={meId} size={56} />
                 <span className="room-link-text">
                     <strong>{room.name}</strong>
@@ -76,6 +70,9 @@ function RoomLink({ room }: { room: Room }) {
 
 function AddRoom({ onDone }: { onDone: () => void }) {
     const navigate = useNavigate()
+    const location = useLocation()
+    const { demo } = useStore()
+    const demoSearch = demo || new URLSearchParams(location.search).get('demo') === '1' ? '?demo=1' : ''
     const [name, setName] = useState('')
     const [code, setCode] = useState('')
     const [busy, setBusy] = useState(false)
@@ -87,7 +84,7 @@ function AddRoom({ onDone }: { onDone: () => void }) {
         try {
             const id = await action()
             onDone()
-            navigate(`/rooms/${id}`)
+            navigate(`/rooms/${id}${demoSearch}`)
         } catch (err) {
             setError(errorMessage(err))
             setBusy(false)
