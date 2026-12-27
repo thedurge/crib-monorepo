@@ -1,5 +1,6 @@
 import { AS_SPOKEN, inEnglishLetters } from '../../lib/languages'
 import { suppressLaughTokens } from '../../lib/laughter'
+import { timeWords, type Span } from '../../lib/wordTiming'
 import type { ReactionEvent, ReactionKind, Turn, VoiceNote, Word } from '../../types'
 
 export type BubbleLine = {
@@ -67,25 +68,7 @@ function formatReactionText(reaction: ReactionEvent): string {
 }
 
 function synthesizeWords(text: string, start: number, end: number): Word[] {
-    const tokens = text
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean)
-    if (tokens.length === 0) return []
-    const duration = Math.max(0.2, end - start)
-    const weights = tokens.map((token) => token.length + 1.6)
-    const totalWeight = weights.reduce((sum, w) => sum + w, 0)
-    let cursor = 0
-    return tokens.map((token, idx) => {
-        const wStart = start + (cursor / totalWeight) * duration
-        cursor += weights[idx]
-        const wEnd = start + (cursor / totalWeight) * duration
-        return {
-            text: token,
-            start: Number(wStart.toFixed(3)),
-            end: Number(wEnd.toFixed(3)),
-        }
-    })
+    return timeWords(text, { whole: [start, Math.max(start + 0.2, end)] })
 }
 
 function resolveSegmentTranscript(
@@ -94,6 +77,12 @@ function resolveSegmentTranscript(
 ): { text: string; isOriginal: boolean; lang?: string } {
     const lang = transcriptLang ?? AS_SPOKEN
     const asSpoken = seg.asSpoken?.trim() ?? ''
+
+    // For people who read the language it was spoken in. The timed words are in that script too.
+    const ownScript = seg.transcript?.trim() || seg.words?.map((word) => word.text).join(' ')
+    if (ownScript && (!asSpoken || (seg.languageCode && lang === seg.languageCode))) {
+        return { text: ownScript, isOriginal: true, lang: seg.languageCode ?? undefined }
+    }
 
     if (asSpoken) {
         if (lang === AS_SPOKEN || (seg.languageCode && lang === inEnglishLetters(seg.languageCode))) {
@@ -180,7 +169,8 @@ function extractRawTurns(
     segments: VoiceNote[],
     turns: Turn[] | undefined,
     reactions: ReactionEvent[],
-    transcriptLang?: string,
+    transcriptLang: string | undefined,
+    speech: Record<string, Span[]>,
 ): RawTurn[] {
     const wantsTranslation =
         Boolean(transcriptLang && transcriptLang !== AS_SPOKEN) &&
@@ -247,21 +237,11 @@ function extractRawTurns(
                 })
             }
         } else {
-            const hasRealWords = Boolean(seg.words && seg.words.length > 0)
-            let baseWords: Word[]
-            if (resolved.isOriginal && hasRealWords) {
-                baseWords = seg.words!.map((w) => ({
-                    ...w,
-                    start: offset + w.start,
-                    end: offset + w.end,
-                }))
-            } else {
-                const speechStart = hasRealWords ? offset + seg.words![0].start : offset
-                const speechEnd = hasRealWords
-                    ? offset + seg.words![seg.words!.length - 1].end
-                    : offset + segDur
-                baseWords = synthesizeWords(resolved.text, speechStart, Math.max(speechStart + 0.2, speechEnd))
-            }
+            const baseWords = timeWords(resolved.text, {
+                timed: seg.words,
+                speech: speech[seg.id],
+                whole: [0, Math.max(0.2, segDur)],
+            }).map((w) => ({ ...w, start: offset + w.start, end: offset + w.end }))
             const visibleWords = suppressLaughTokens(baseWords, reactions).filter(
                 (w) => !w.suppressed && w.text.trim().length > 0,
             )
@@ -320,9 +300,11 @@ export function buildConversationItems(
     turns?: Turn[],
     reactions?: ReactionEvent[],
     transcriptLang?: string,
+    // Where someone is talking in each segment without timed words, by segment id.
+    speech: Record<string, Span[]> = {},
 ): ConversationItem[] {
     const collectedReactions = collectReactions(segments, reactions)
-    const rawTurns = extractRawTurns(segments, turns, collectedReactions, transcriptLang).sort(
+    const rawTurns = extractRawTurns(segments, turns, collectedReactions, transcriptLang, speech).sort(
         (a, b) => a.start - b.start,
     )
 

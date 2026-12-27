@@ -6,6 +6,8 @@ type RequestOptions = {
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
     // A file goes as it is. Anything else is sent as JSON.
     body?: unknown
+    // Finish the request even if the page is reloaded or closed.
+    keepalive?: boolean
 }
 
 // Every call to the .NET API goes through this one function.
@@ -25,6 +27,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
             method: options.method ?? 'GET',
             headers,
             body: file ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
+            keepalive: options.keepalive,
         })
     } catch {
         throw new Error('Cannot reach the API. Is it running?')

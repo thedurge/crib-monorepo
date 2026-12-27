@@ -65,7 +65,7 @@ public sealed class SarvamClient : ISarvamClient
             Transcript: raw.Transcript ?? string.Empty,
             LanguageCode: raw.LanguageCode,
             LanguageProbability: raw.LanguageProbability,
-            Words: raw.Words ?? []
+            Words: FillGaps(raw.Words ?? [])
         );
     }
 
@@ -292,19 +292,51 @@ public sealed class SarvamClient : ISarvamClient
             }
         }
 
-        var words = new List<WordTimestamp>();
-        if (root.TryGetProperty("words", out var wordsEl) && wordsEl.ValueKind == JsonValueKind.Array)
+        return new BatchTranscribeResponse(jobId, transcript, lang, segments, FillGaps(ReadBatchWords(root)));
+    }
+
+    // Newer models time each word, or whole phrases ("segments"). Older ones, like the saaras:v3 we use for
+    // batches, answer with "timestamps": three lists side by side, where a "word" is really a phrase.
+    private static List<RawWord> ReadBatchWords(JsonElement root)
+    {
+        foreach (var name in new[] { "words", "segments" })
         {
-            foreach (var w in wordsEl.EnumerateArray())
+            if (root.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array && list.GetArrayLength() > 0)
             {
-                var text = w.TryGetProperty("text", out var tEl) ? tEl.GetString() ?? string.Empty : string.Empty;
-                var start = w.TryGetProperty("start", out var sEl) ? sEl.GetDouble() : 0.0;
-                var end = w.TryGetProperty("end", out var eEl) ? eEl.GetDouble() : start;
-                words.Add(new WordTimestamp(text, start, end));
+                return list.Deserialize<List<RawWord>>(JsonOptions) ?? [];
             }
         }
 
-        return new BatchTranscribeResponse(jobId, transcript, lang, segments, words);
+        if (!root.TryGetProperty("timestamps", out var old) || old.ValueKind != JsonValueKind.Object) return [];
+        var phrases = old.Deserialize<RawTimestamps>(JsonOptions);
+        if (phrases?.Words is null || phrases.Starts?.Count != phrases.Words.Count || phrases.Ends?.Count != phrases.Words.Count) return [];
+        return [.. phrases.Words.Select((text, i) => new RawWord(text, phrases.Starts[i], phrases.Ends[i]))];
+    }
+
+    // Sarvam leaves out the time of a word it cannot place. Fit those between their neighbours.
+    private static List<WordTimestamp> FillGaps(List<RawWord> words)
+    {
+        var filled = new List<WordTimestamp>();
+        if (!words.Any(w => w.Start is not null)) return filled;
+
+        for (var i = 0; i < words.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(words[i].Text)) continue;
+            var next = words.Skip(i + 1).FirstOrDefault(w => w.Start is not null)?.Start;
+            // Nothing before it: say it takes a moment, rather than lighting it up through any silence at the start.
+            var before = filled.Count > 0 ? filled[^1].End : Math.Max(0, (next ?? 0) - 0.3);
+            var start = words[i].Start ?? Math.Min(before, next ?? before);
+            var end = Math.Max(start, words[i].End ?? next ?? start);
+            filled.Add(new WordTimestamp(words[i].Text!, start, end));
+        }
+        return filled;
+    }
+
+    private sealed class RawTimestamps
+    {
+        [JsonPropertyName("words")] public List<string>? Words { get; set; }
+        [JsonPropertyName("start_time_seconds")] public List<double?>? Starts { get; set; }
+        [JsonPropertyName("end_time_seconds")] public List<double?>? Ends { get; set; }
     }
 
     private static string ResolveAudioContentType(string? contentType, string fileName)
@@ -665,8 +697,10 @@ public sealed class SarvamClient : ISarvamClient
         [JsonPropertyName("transcript")] public string? Transcript { get; set; }
         [JsonPropertyName("language_code")] public string? LanguageCode { get; set; }
         [JsonPropertyName("language_probability")] public double? LanguageProbability { get; set; }
-        [JsonPropertyName("words")] public List<WordTimestamp>? Words { get; set; }
+        [JsonPropertyName("words")] public List<RawWord>? Words { get; set; }
     }
+
+    private sealed record RawWord(string? Text, double? Start, double? End);
 
     private sealed class SarvamTranslateRawResponse
     {

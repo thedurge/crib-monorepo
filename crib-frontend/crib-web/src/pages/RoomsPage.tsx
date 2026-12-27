@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { RoomAvatar } from '../components/RoomAvatar'
 import { errorMessage } from '../lib/api'
-import { clock, dayLabel, timeOfDay } from '../lib/format'
+import { badgeCount, clock, dayLabel, timeOfDay } from '../lib/format'
 import { createRoom, joinRoom, useStore } from '../lib/store'
 import type { Room } from '../types'
 
@@ -61,7 +61,7 @@ function RoomLink({ room }: { room: Room }) {
                 </span>
                 <span className="room-link-side">
                     <span>{when}</span>
-                    {fresh > 0 && <span className="count" aria-label={`${fresh} new`}>{fresh}</span>}
+                    {fresh > 0 && <span className="count" aria-label={`${badgeCount(fresh)} new`}>{badgeCount(fresh)}</span>}
                 </span>
             </NavLink>
         </li>

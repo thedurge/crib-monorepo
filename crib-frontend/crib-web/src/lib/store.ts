@@ -4,11 +4,11 @@ import { useSyncExternalStore } from 'react'
 import { DEFAULT_CD_SKIN, readCdSkin, writeCdSkin } from '../components/cd'
 import { api, errorMessage } from './api'
 import { defaultBubble } from './bubbles'
-import { AS_SPOKEN, inEnglishLetters, withoutScript } from './languages'
+import { AS_SPOKEN, withoutScript, wordsIn } from './languages'
 import { MOCK_MEMORIES, MOCK_PEOPLE, MOCK_ROOMS, MOCK_VOICE_NOTES } from './mockData'
 import { supabase } from './supabase'
 import { deleteCallClip, fetchCallClips, saveClipToRoom, translateClipSegment, unsaveClipFromRoom } from './callClips'
-import { downloadAudio, fetchNotes, fetchRoomNotes, markNoteHeard, translateNote, uploadNote } from './voiceNotes'
+import { downloadAudio, fetchNotes, fetchRoomNotes, markNoteHeard, markNotesRead, translateNote, uploadNote } from './voiceNotes'
 import type { NewNote } from './voiceNotes'
 import type { BubbleStyle, CdPlayerSkinId, Invite, Member, Memory, Person, Profile, ReactionEvent, Room, RoomDetail, RoomSummary, Turn, VoiceNote } from '../types'
 
@@ -281,9 +281,11 @@ export async function leaveRoom(roomId: string): Promise<void> {
         await api<undefined>(`/api/rooms/${roomId}/leave`, { method: 'POST' })
     }
     const { [roomId]: _removed, ...restPagination } = state.roomPagination
+    const notes = state.notes.filter((note) => note.roomId !== roomId)
     set({
         rooms: state.rooms.filter((room) => room.id !== roomId),
-        notes: state.notes.filter((note) => note.roomId !== roomId),
+        notes,
+        unheard: unreadIn(notes),
         memories: state.memories.filter((memory) => memory.roomId !== roomId),
         roomPagination: restPagination,
     })
@@ -372,6 +374,21 @@ export async function setMyPhoto(file: Blob | undefined) {
 
 // --- Voice notes and memories ----------------------------------------------------------------
 
+// A newer copy of a note from the API, with the audio and translations this tab already has.
+function keepLocal(fetched: VoiceNote, mine: VoiceNote | undefined): VoiceNote {
+    return {
+        ...fetched,
+        audioUrl: mine?.audioUrl,
+        translations: { ...mine?.translations, ...fetched.translations },
+        // This answer may have left the server before it heard that I read the note.
+        isHeard: fetched.isHeard || mine?.isHeard,
+    }
+}
+
+function unreadIn(notes: VoiceNote[]): string[] {
+    return notes.filter((note) => !note.isHeard && note.senderId !== state.meId).map((note) => note.id)
+}
+
 // Get the latest saved notes.
 export async function loadNotes() {
     if (!state.ready || state.demo) return
@@ -391,16 +408,14 @@ export async function loadNotes() {
             people[senderId] ??= { id: senderId, name: 'Someone who left', bubble: defaultBubble(senderId) }
         }
 
-        // Keep audio this tab already has, and anything sent while we were fetching.
+        // Keep audio and translations this tab already has, and anything sent while we were fetching.
         const current = new Map(state.notes.map((note) => [note.id, note]))
-        const notes = fetched.map((note) => ({ ...note, audioUrl: current.get(note.id)?.audioUrl }))
+        const notes = fetched.map((note) => keepLocal(note, current.get(note.id)))
         const fetchedIds = new Set(fetched.map((note) => note.id))
         const newest = fetched.at(-1)?.createdAt ?? ''
         const justSent = state.notes.filter((note) => !fetchedIds.has(note.id) && note.createdAt > newest)
-        const unheard = fetched
-            .filter((note) => !note.isHeard && note.senderId !== meId)
-            .map((note) => note.id)
-        set({ people, notes: [...notes, ...justSent], unheard, notesError: null })
+        const all = [...notes, ...justSent]
+        set({ people, notes: all, unheard: unreadIn(all), notesError: null })
     } catch (err) {
         if (state.meId === meId) set({ notesError: errorMessage(err) })
     }
@@ -430,24 +445,20 @@ export async function loadRoomNotes(roomId: string, options?: { before?: string;
             people[senderId] ??= { id: senderId, name: 'Someone who left', bubble: defaultBubble(senderId) }
         }
 
-        // Merge with existing notes for this room, keeping audioUrls already downloaded.
+        // Merge with existing notes for this room, keeping audio and translations already downloaded.
         const currentById = new Map(state.notes.map((n) => [n.id, n]))
         const merged = new Map<string, VoiceNote>()
         for (const n of state.notes) {
             if (n.roomId !== roomId) merged.set(n.id, n)
         }
         for (const n of page.items) {
-            merged.set(n.id, { ...n, audioUrl: currentById.get(n.id)?.audioUrl })
+            merged.set(n.id, keepLocal(n, currentById.get(n.id)))
         }
         for (const n of state.notes) {
             if (n.roomId === roomId && !merged.has(n.id)) merged.set(n.id, n)
         }
 
         const allNotes = [...merged.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-        const newlyUnheard = page.items
-            .filter((n) => !n.isHeard && n.senderId !== meId)
-            .map((n) => n.id)
-        const unheardSet = new Set([...state.unheard, ...newlyUnheard])
 
         // If this was a refresh of the newest page and we already had older notes loaded, keep the older pagination cursor.
         const isOlderPage = Boolean(options?.before)
@@ -457,7 +468,7 @@ export async function loadRoomNotes(roomId: string, options?: { before?: string;
         set({
             people,
             notes: allNotes,
-            unheard: [...unheardSet],
+            unheard: unreadIn(allNotes),
             notesError: null,
             roomPagination: {
                 ...state.roomPagination,
@@ -515,9 +526,7 @@ async function prepare(note: VoiceNote): Promise<VoiceNote> {
     }
 
     async function translations() {
-        if (lang === AS_SPOKEN || !note.asSpoken || note.translations?.[lang]) return note.translations
-        // Spoken in that language already, and we have it in English letters.
-        if (note.languageCode && lang === inEnglishLetters(note.languageCode)) return note.translations
+        if (!note.asSpoken || wordsIn(note, lang)) return note.translations
         try {
             const text = note.clipId
                 ? await translateClipSegment(note.clipId, note.id, lang)
@@ -544,7 +553,7 @@ export async function play(nowPlaying: NowPlaying) {
     set({
         notes: state.notes.map((note) => {
             const played = ready.get(note.id)
-            return played ? { ...note, audioUrl: played.audioUrl, translations: played.translations } : note
+            return played ? { ...note, audioUrl: played.audioUrl, translations: { ...note.translations, ...played.translations } } : note
         }),
         memories: state.memories.map((memory) => ({
             ...memory,
@@ -556,6 +565,23 @@ export async function play(nowPlaying: NowPlaying) {
         nowPlaying: { ...nowPlaying, segments, transcriptOpen: nowPlaying.transcriptOpen ?? false },
         isPlaying: true,
     })
+}
+
+// For a transcript that arrived after its note started playing, when there was nothing to translate yet.
+export async function translatePlaying(noteId: string) {
+    const lang = state.transcriptLang
+    const note = state.notes.find((other) => other.id === noteId)
+    if (state.demo || !note?.asSpoken || wordsIn(note, lang)) return
+    try {
+        const text = await translateNote(noteId, lang)
+        set({
+            notes: state.notes.map((other) =>
+                other.id === noteId ? { ...other, translations: { ...other.translations, [lang]: text } } : other,
+            ),
+        })
+    } catch {
+        // The words are then shown as they were spoken.
+    }
 }
 
 export function openTranscript() {
@@ -581,6 +607,21 @@ export function markHeard(noteId: string) {
     if (state.demo) return
     void markNoteHeard(noteId).catch(() => {
         // Best-effort; next loadNotes() will reconcile with the server.
+    })
+}
+
+// I have the room open, so everything in it counts as read.
+export function markRoomRead(roomId: string) {
+    const inRoom = state.notes.filter((note) => note.roomId === roomId)
+    const read = new Set(inRoom.map((note) => note.id))
+    if (!state.unheard.some((id) => read.has(id))) return
+    set({
+        unheard: state.unheard.filter((id) => !read.has(id)),
+        notes: state.notes.map((note) => (read.has(note.id) ? { ...note, isHeard: true } : note)),
+    })
+    if (state.demo) return
+    void markNotesRead(roomId, inRoom.at(-1)!.id).catch(() => {
+        // They will show as unread again after a reload, and opening the room tries again.
     })
 }
 

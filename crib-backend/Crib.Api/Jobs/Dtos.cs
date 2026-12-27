@@ -39,12 +39,13 @@ public record CallClipDto(
     List<Guid> SavedToRoomIds);
 
 public record StartNoteRequest(string ContentType, float DurationSec, float[] Peaks, Guid? ReplyToId);
+public record ReadNotesRequest(Guid LastNoteId);
 public record NoteUploadDto(Guid Id, string Path, string Token);
 public record NoteTranslationDto(string Text);
 public record VoiceNoteDto(
     Guid Id, Guid RoomId, Guid SenderId, DateTimeOffset CreatedAt, float DurationSec, float[] Peaks,
     string? AudioUrl, Guid? ReplyToId, string Status,
-    string? LanguageCode, string? AsSpoken, Dictionary<string, string> Translations,
+    string? LanguageCode, string? Transcript, string? AsSpoken, Dictionary<string, string> Translations,
     bool IsHeard,
     List<WordTimestamp>? Words = null);
 public record PaginatedNotesDto(List<VoiceNoteDto> Items, bool HasMore, DateTimeOffset? NextBefore);

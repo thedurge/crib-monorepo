@@ -3,6 +3,7 @@ import type { Person, ReactionEvent, Turn, VoiceNote } from '../../types'
 import { bubbleVars, defaultBubble } from '../../lib/bubbles'
 import { clock } from '../../lib/format'
 import { useStore } from '../../lib/store'
+import type { Span } from '../../lib/wordTiming'
 import { CdDisc } from '../cd/CdDisc'
 import { getCdSkin } from '../cd/cdSkins'
 import { buildConversationItems, type ConversationItem } from './turnBuilder'
@@ -14,6 +15,8 @@ export type TranscriptPlayerProps = {
     turns?: Turn[]
     reactions?: ReactionEvent[]
     transcriptLang?: string
+    /** Where someone is talking in each segment without timed words, by segment id. */
+    speech?: Record<string, Span[]>
     people: Record<string, Person>
     position: number
     total: number
@@ -80,6 +83,7 @@ export function TranscriptPlayer({
     turns,
     reactions,
     transcriptLang,
+    speech,
     people,
     position,
     total,
@@ -94,8 +98,8 @@ export function TranscriptPlayer({
     const itemRefs = useRef<Map<string, HTMLElement>>(new Map())
 
     const items = useMemo(
-        () => buildConversationItems(segments, turns, reactions, transcriptLang),
-        [segments, turns, reactions, transcriptLang],
+        () => buildConversationItems(segments, turns, reactions, transcriptLang, speech),
+        [segments, turns, reactions, transcriptLang, speech],
     )
 
     const focusTargets = useMemo(() => collectFocusTargets(items), [items])
