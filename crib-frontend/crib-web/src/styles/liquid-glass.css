@@ -154,7 +154,6 @@
         rgba(223, 232, 218, 0.56) 100%
     );
     backdrop-filter: blur(26px) saturate(190%) brightness(1.04);
-    -webkit-backdrop-filter: blur(26px) saturate(190%) brightness(1.04);
 
     /* Specular rim highlight + soft ambient drop shadow */
     border: 1px solid rgba(255, 255, 255, 0.72);

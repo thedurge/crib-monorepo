@@ -196,7 +196,7 @@ label { font-weight: 500; }
 
 /* Player */
 .player { position: fixed; inset: 0; z-index: 60; color: #fff; outline: 0; }
-.player .k-overlay { position: absolute; inset: 0; background: rgb(8 12 10 / .56); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); animation: fade .24s; }
+.player .k-overlay { position: absolute; inset: 0; background: rgb(8 12 10 / .56); backdrop-filter: blur(5px); animation: fade .24s; }
 .player .k-dialog { position: absolute; inset: 0; overflow-y: auto; transform-origin: var(--from); animation: grow .28s cubic-bezier(.2, .8, .3, 1); }
 .player .k-dialog-titlebar { display: none; }
 .player .k-dialog-content { height: 100%; }
@@ -325,12 +325,23 @@ label { font-weight: 500; }
 
 /* Signed out */
 .splash { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: .75rem; padding: 2rem; text-align: center; font-size: 1.1rem; }
-.signin { min-height: 100dvh; display: grid; grid-template-columns: 1.1fr 1fr; }
-.signin-faces { display: grid; place-items: center; overflow: hidden; background: var(--wall); }
-.signin-form { align-self: center; max-width: 430px; padding: 2.5rem clamp(1.5rem, 4vw, 3.5rem); }
+.signin { min-height: 100dvh; display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; overflow: clip; background: var(--wall); }
+.signin-cds { order: -1; display: grid; justify-items: center; gap: 2rem; padding: 2rem 1.5rem; }
+.signin-cases { display: grid; grid-template-columns: repeat(3, auto); gap: 1.4rem 1.6rem; }
+.signin-side { position: relative; justify-self: center; width: min(440px, 100% - 3rem); margin: 2rem 0; }
+.signin-side > .signin-disc { position: absolute; top: -110px; right: -150px; }
+/* The same glass as the dock, over a CD so there is something to see through it. */
+.signin-form {
+    position: relative; padding: 2.25rem; border-radius: 28px;
+    background: linear-gradient(180deg, rgba(251, 252, 253, .74) 0%, rgba(226, 231, 239, .58) 100%);
+    backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, .75);
+    box-shadow: 0 24px 50px -18px rgba(28, 36, 48, .3), 0 6px 16px -6px rgba(28, 36, 48, .12), inset 0 1.5px 1px rgba(255, 255, 255, .95), inset 0 -1.5px 2px rgba(28, 36, 48, .08);
+}
 .signin-form h1 { margin: 1.5rem 0 .5rem; font-size: 2.6rem; }
 .signin-form form { display: grid; gap: .3rem; margin-top: 1.75rem; }
-.signin-form input { margin-bottom: .6rem; }
+.signin-form input { margin-bottom: .6rem; border-color: rgba(78, 89, 104, .4); border-radius: 12px; background: rgba(255, 255, 255, .78); box-shadow: inset 0 1px 3px rgba(28, 36, 48, .12); }
+.signin-form .button { border-radius: 999px; box-shadow: 0 8px 18px -8px rgba(168, 35, 79, .6), inset 0 1.5px 1px rgba(255, 255, 255, .35), inset 0 -2px 3px rgba(0, 0, 0, .16); }
 .muted { color: var(--ink-soft); font-size: .9rem; }
 
 /* Smaller windows */
@@ -365,8 +376,7 @@ label { font-weight: 500; }
     .memory-strip { gap: 6px; }
     .memory-strip .wave i:nth-child(even) { display: none; }
     .signin { grid-template-columns: minmax(0, 1fr); align-content: center; }
-    .signin-faces { display: none; }
-    .signin-form { margin: 0 auto; }
+    .signin-cds { display: none; }
 }
 @media (max-width: 560px) {
     .player-stage { grid-template-columns: 64px minmax(0, 1fr); gap: 1.4rem; }
