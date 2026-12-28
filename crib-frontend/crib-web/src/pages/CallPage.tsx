@@ -1,7 +1,7 @@
 import { Button } from '@progress/kendo-react-buttons'
-import { useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { CdDisc } from '../components/cd'
+import { CdDisc, getCdSkin } from '../components/cd'
 import { ParticipantDisc } from '../components/call/ParticipantDisc'
 import { Icon } from '../components/Icon'
 import { errorMessage } from '../lib/api'
@@ -29,7 +29,8 @@ export default function CallPage() {
 
 function Call({ room, onEnd }: { room: Room; onEnd: (state: EndState) => void }) {
     const demoSearch = useLocation().search.includes('demo=1') ? '?demo=1' : ''
-    const { people, meId } = useStore()
+    const { people, meId, cdSkin } = useStore()
+    const skin = getCdSkin(cdSkin)
     const call = useCall(room)
     const [seconds, setSeconds] = useState(0)
     const [clips, setClips] = useState<number[]>([])
@@ -70,8 +71,15 @@ function Call({ room, onEnd }: { room: Room; onEnd: (state: EndState) => void })
 
     const me = people[meId ?? '']
     const backdrop = me?.bubble.fill ?? '#2a5445'
+    const callById = new Map(call.people.map((person) => [person.id, person]))
+    const spindleIds = Array.from(new Set([...room.memberIds, ...call.people.map((person) => person.id)]))
+    const callStyle = {
+        ...skin.vars,
+        '--tint': backdrop,
+    } as CSSProperties
+
     return (
-        <main className="call" style={{ ['--tint' as string]: backdrop }}>
+        <main className={`call ${skin.className}`} style={callStyle}>
             <div className="call-backdrop" aria-hidden="true" />
             <header className="call-top">
                 <h1>{room.name}</h1>
@@ -92,7 +100,7 @@ function Call({ room, onEnd }: { room: Room; onEnd: (state: EndState) => void })
                 </div>
                 {running && (
                     <button type="button" className="call-consent" aria-pressed={call.recordingConsent} onClick={call.toggleRecordingConsent}>
-                        {call.recording ? 'Recording your mic for AI clips (visible consent). ' : 'Recording paused for your mic. '}
+                        {call.recording ? 'Recording your mic for AI clips. ' : 'Recording paused for your mic. '}
                         <strong>{call.recordingConsent ? 'Stop recording me' : 'Allow recording'}</strong>
                     </button>
                 )}
@@ -107,15 +115,34 @@ function Call({ room, onEnd }: { room: Room; onEnd: (state: EndState) => void })
             ) : (
                 <>
                     <ul className="call-people">
-                        {call.people.map((person) => (
-                            <ParticipantDisc
-                                key={person.id}
-                                person={people[person.id] ?? { id: person.id, name: person.name, bubble: defaultBubble(person.id) }}
-                                speaking={!!person.speaking}
-                                muted={!!person.muted}
-                                label={person.id === meId ? 'You' : person.name}
-                            />
-                        ))}
+                        {spindleIds.map((memberId) => {
+                            const active = callById.get(memberId)
+                            if (active) {
+                                return (
+                                    <ParticipantDisc
+                                        key={memberId}
+                                        person={people[memberId] ?? { id: memberId, name: active.name, bubble: defaultBubble(memberId) }}
+                                        speaking={!!active.speaking}
+                                        muted={!!active.muted}
+                                        label={memberId === meId ? 'You' : active.name}
+                                    />
+                                )
+                            }
+                            const member = people[memberId]
+                            const name = memberId === meId ? 'You' : (member?.name ?? 'Member')
+                            return (
+                                <li key={memberId} className="call-person is-empty">
+                                    <span className="call-spindle" aria-hidden="true">
+                                        <span className="call-spindle-ring" />
+                                        <span className="call-spindle-hub" />
+                                    </span>
+                                    <span className="call-name">
+                                        {name}
+                                        <span className="sr-only"> (not on call)</span>
+                                    </span>
+                                </li>
+                            )
+                        })}
                     </ul>
                     <div className="call-messages">
                         {call.soundBlocked && (
@@ -137,12 +164,19 @@ function Call({ room, onEnd }: { room: Room; onEnd: (state: EndState) => void })
                     {toast && <div className="call-toast" role="status">{toast}</div>}
                     <footer className="call-dock">
                         <Button type="button" className="dock-btn" aria-label={call.muted ? 'Unmute' : 'Mute'} title={call.muted ? 'Unmute' : 'Mute'} aria-pressed={call.muted} disabled={call.status !== 'live' || call.micBusy || leaving} onClick={call.toggleMute}>
-                            <Icon name={call.muted ? 'micOff' : 'mic'} size={24} />
+                            <span className="dock-btn-led" aria-hidden="true" />
+                            <Icon name={call.muted ? 'micOff' : 'mic'} size={20} />
+                            <span className="dock-btn-label">{call.muted ? 'MUTED' : 'MIC'}</span>
                         </Button>
                         <Button type="button" className="dock-btn clip" aria-label="Clip that" title="Clip that" disabled={!running || leaving} onClick={clipNow}>
-                            <Icon name="clip" size={24} />
+                            <span className="dock-btn-led" aria-hidden="true" />
+                            <Icon name="clip" size={20} />
+                            <span className="dock-btn-label">CLIP</span>
                         </Button>
-                        <Button type="button" className="dock-btn leave" disabled={leaving} onClick={() => void hangUp()}>Leave</Button>
+                        <Button type="button" className="dock-btn leave" disabled={leaving} onClick={() => void hangUp()}>
+                            <span className="dock-btn-led" aria-hidden="true" />
+                            <span className="dock-btn-label">LEAVE</span>
+                        </Button>
                     </footer>
                 </>
             )}
@@ -152,11 +186,13 @@ function Call({ room, onEnd }: { room: Room; onEnd: (state: EndState) => void })
 
 function CallEnded({ room, state }: { room: Room; state: EndState }) {
     const demoSearch = useLocation().search.includes('demo=1') ? '?demo=1' : ''
+    const { cdSkin, people, meId } = useStore()
+    const skin = getCdSkin(cdSkin)
     return (
-        <main className="call ended">
+        <main className={`call ended ${skin.className}`} style={{ ...skin.vars } as CSSProperties}>
             <div className="call-backdrop" aria-hidden="true" />
             <div className="call-failed call-ended-card">
-                <CdDisc room={room} size={120} spinning={state.phase === 'uploading'} />
+                <CdDisc room={room} people={people} meId={meId} size={120} spinning={state.phase === 'uploading'} />
                 {state.phase === 'uploading' && (
                     <>
                         <h1>Saving your call track</h1>
@@ -168,12 +204,17 @@ function CallEnded({ room, state }: { room: Room; state: EndState }) {
                         <h1>{state.uploaded ? 'Call saved' : 'Call ended'}</h1>
                         <p>
                             {state.uploaded
-                                ? 'Crib is listening for the best moments (including anything you clipped). New clips will show up in Memories shortly.'
+                                ? 'Crib is listening for the best moments (including anything you clipped). New clips will show up in Memories.'
                                 : 'Your mic was not recorded, so no audio was uploaded from this device.'}
                         </p>
-                        <div className="field-row">
-                            <Link to={`/${demoSearch}`} className="button clip">Go to Memories</Link>
-                            <Link to={`/rooms/${room.id}${demoSearch}`} className="button dark">Back to {room.name}</Link>
+                        <div className="call-ended-actions">
+                            <Link to={`/${demoSearch}`} className="dock-btn clip">
+                                <span className="dock-btn-led" aria-hidden="true" />
+                                <span className="dock-btn-label">Go to Memories</span>
+                            </Link>
+                            <Link to={`/rooms/${room.id}${demoSearch}`} className="dock-btn">
+                                <span className="dock-btn-label">Back to {room.name}</span>
+                            </Link>
                         </div>
                     </>
                 )}
@@ -181,7 +222,9 @@ function CallEnded({ room, state }: { room: Room; state: EndState }) {
                     <>
                         <h1>Couldn't save your recording</h1>
                         <p role="alert">{state.message}</p>
-                        <Link to={`/rooms/${room.id}${demoSearch}`} className="button dark">Back to {room.name}</Link>
+                        <Link to={`/rooms/${room.id}${demoSearch}`} className="dock-btn">
+                            <span className="dock-btn-label">Back to {room.name}</span>
+                        </Link>
                     </>
                 )}
             </div>
