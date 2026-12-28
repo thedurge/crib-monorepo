@@ -958,7 +958,12 @@
 }
 
 .cd-burn-stage {
-    position: relative;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 10px);
+    margin: 0 auto;
+    z-index: 5;
     width: 100%;
     max-width: 390px;
     padding: 12px 16px 14px;
@@ -976,7 +981,6 @@
     align-items: center;
     gap: 10px;
     box-sizing: border-box;
-    transform: translate3d(var(--drag-x, 0px), var(--drag-y, 0px), 0) rotate(var(--drag-rot, 0deg));
     transition:
         border-color 160ms ease,
         box-shadow 180ms ease,
@@ -986,19 +990,19 @@
     overflow: visible;
 }
 
-.cd-burn-stage.is-scrap {
-    border-color: rgba(217, 56, 66, 0.72);
-    box-shadow:
-        0 14px 30px -10px rgba(217, 56, 66, 0.32),
-        inset 0 0 0 1px rgba(217, 56, 66, 0.25);
-}
+.cd-burn-stage.is-scrap { }
 
 .cd-burn-stage.is-scrapping {
-    animation: cd-burn-scrap-out 340ms cubic-bezier(0.4, 0, 0.85, 0.35) forwards;
+    pointer-events: none;
+    animation: cd-burn-stage-fade 420ms ease 140ms forwards;
+}
+
+.cd-burn-stage.is-scrapping .cd-burn-disc-shell {
+    animation: cd-burn-scrap-out 480ms cubic-bezier(0.5, 0, 0.9, 0.4) forwards;
 }
 
 .cd-burn-stage.is-stamping {
-    border-color: rgba(168, 35, 79, 0.45);
+    border-color: var(--cd-deck-border);
 }
 
 .cd-burn-stage.is-flying {
@@ -1075,9 +1079,7 @@
     overflow: visible;
 }
 
-.cd-burn-stage.is-scrap .cd-burn-well {
-    background: radial-gradient(circle at 50% 45%, rgba(217, 56, 66, 0.32) 0%, rgba(120, 24, 34, 0.42) 100%);
-}
+
 
 /* Voice-reactive glowing ring hugging the disc rim */
 .cd-burn-voice-halo {
@@ -1234,45 +1236,230 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 60px;
-    height: 60px;
+    width: 62px;
+    height: 62px;
     padding: 0;
-    border: none;
+    border: 2px solid var(--cd-deck-border);
     border-radius: 50%;
-    background: var(--rani);
-    color: #fff;
+    background: var(--cd-deck-btn-bg);
+    color: var(--cd-deck-btn-ink);
     cursor: pointer;
     touch-action: none;
     -webkit-tap-highlight-color: transparent;
-    box-shadow:
-        0 8px 20px -6px rgba(168, 35, 79, 0.45),
-        inset 0 1px 0 rgba(255, 255, 255, 0.28);
-    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, box-shadow 150ms ease;
+    box-shadow: var(--cd-deck-shadow);
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
 }
 
-.cd-burn-mic-btn:hover:not(:disabled) {
-    background: var(--rani-deep);
+.cd-burn-mic-btn::after {
+    content: '';
+    position: absolute;
+    top: 7px;
+    right: 9px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--cd-deck-accent);
+    opacity: 0.55;
 }
 
 .cd-burn-mic-btn.is-holding {
-    transform: scale(0.97);
-    background: var(--rani-deep);
-    box-shadow:
-        0 4px 12px -4px rgba(168, 35, 79, 0.55),
-        0 0 0 4px rgba(168, 35, 79, 0.16);
+    transform: scale(0.95);
+    box-shadow: 0 0 0 4px rgba(78, 89, 104, 0.3);
+}
+
+.cd-burn-mic-btn.is-holding::after {
+    opacity: 1;
+    box-shadow: 0 0 8px var(--cd-deck-accent);
 }
 
 .cd-burn-mic-btn.is-scrap {
-    background: #d93842;
-    box-shadow:
-        0 4px 14px -4px rgba(217, 56, 66, 0.55),
-        0 0 0 4px rgba(217, 56, 66, 0.2);
+    box-shadow: 0 0 0 4px rgba(78, 89, 104, 0.35);
 }
 
 .cd-burn-mic-btn:disabled {
     opacity: 0.7;
     cursor: default;
 }
+
+/* Trash can, hardware readout and keys */
+.cd-burn-stage {
+    display: grid;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    align-items: center;
+    max-width: 300px;
+}
+
+.cd-burn-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+}
+
+.cd-burn-dock-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+}
+
+.cd-burn-dock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-radius: 28px;
+    border: 1px solid var(--cd-deck-border);
+    background: var(--cd-deck-bg);
+    box-shadow: var(--cd-deck-shadow);
+    box-sizing: border-box;
+}
+
+.cd-burn-side {
+    width: 76px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transform: scale(0.8);
+    transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1.2, 0.36, 1);
+    pointer-events: none;
+}
+
+.cd-burn-bar.is-active .cd-burn-side { opacity: 1; transform: scale(1); }
+
+/* Bin: modern line icon in a chip, same language as the tab bar icons. */
+.cd-burn-bin {
+    width: 50px;
+    height: 50px;
+    display: grid;
+    place-items: center;
+    border-radius: 16px;
+    background: #fff;
+    color: #34423a;
+    border: 1px solid #d3dccf;
+    box-shadow: 0 4px 10px -4px rgba(20, 30, 25, 0.25);
+    transition: transform 160ms ease, background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+.cd-burn-bin-lid { transform-box: fill-box; transform-origin: 0% 100%; transition: transform 200ms cubic-bezier(0.22, 1.4, 0.36, 1); }
+.cd-burn-bin.is-open .cd-burn-bin-lid { transform: rotate(-26deg) translateY(-1px); }
+
+/* Pile of empty CD cases, top one open with torn notes attached */
+.cd-burn-cases { position: relative; width: 56px; height: 58px; transition: transform 180ms ease; }
+.cd-burn-cases.is-target { transform: scale(1.1); }
+.cd-burn-case {
+    position: absolute;
+    left: 0;
+    width: 56px;
+    height: 48px;
+    border-radius: 5px;
+    border: 1px solid rgba(60, 70, 80, 0.5);
+    background: linear-gradient(145deg, rgba(235, 242, 248, 0.95), rgba(190, 202, 214, 0.9));
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
+}
+.cd-burn-case-3 { bottom: 0; transform: rotate(3deg); }
+.cd-burn-case-2 { bottom: 5px; transform: rotate(-2.5deg); }
+.cd-burn-case-top { bottom: 10px; perspective: 160px; background: none; border: none; box-shadow: none; }
+.cd-burn-case-tray {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    padding: 2px;
+    box-sizing: border-box;
+    border-radius: 5px;
+    border: 1px solid rgba(60, 70, 80, 0.6);
+    background: #28303a;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.28);
+}
+.cd-burn-case-hub { align-self: center; width: 16px; height: 16px; border-radius: 50%; border: 3px solid #4a5563; box-sizing: border-box; margin: -2px 0; }
+.cd-burn-case-note { width: 100%; padding: 0 3px 1px; font-size: 0.58rem; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-burn-case-lid {
+    position: absolute;
+    inset: 0;
+    border-radius: 5px;
+    border: 1px solid rgba(60, 70, 80, 0.55);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.55), rgba(200, 214, 228, 0.4));
+    transform-origin: 50% 0%;
+    transform: rotateX(-118deg);
+    transition: transform 220ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.cd-burn-cases.is-closed .cd-burn-case-lid { transform: rotateX(0deg); }
+.cd-burn-cases.is-sending .cd-burn-case-top { animation: cd-burn-case-launch 560ms cubic-bezier(0.32, 0.04, 0.24, 1) 280ms forwards; }
+
+@keyframes cd-burn-case-launch {
+    0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    100% { opacity: 0; transform: translate3d(-90px, -230px, 0) scale(0.7) rotate(-8deg); }
+}
+
+@keyframes cd-burn-into-case {
+    0% { opacity: 1; transform: translate3d(var(--drag-x, 0px), var(--drag-y, 0px), 0) scale(1); }
+    99% { opacity: 1; transform: translate3d(var(--case-x, 150px), var(--case-y, 60px), 0) scale(0.96); }
+    100% { opacity: 0; transform: translate3d(var(--case-x, 150px), var(--case-y, 60px), 0) scale(0.96); }
+}
+
+.cd-burn-stage.is-stamping .cd-burn-disc-shell,
+.cd-burn-stage.is-flying .cd-burn-disc-shell {
+    animation: cd-burn-into-case 520ms cubic-bezier(0.4, 0, 0.3, 1) forwards;
+}
+
+.cd-burn-lcd {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--cd-deck-lcd-bg);
+    color: var(--cd-deck-lcd-ink);
+    font-family: var(--cd-deck-lcd-font);
+    box-sizing: border-box;
+}
+
+.cd-burn-skin-name {
+    flex: 1;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.8;
+}
+
+.cd-burn-keys {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.cd-burn-key {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--cd-deck-btn-bg);
+    color: var(--cd-deck-btn-ink);
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    opacity: 0.85;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+.cd-burn-key-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.6; }
+.cd-burn-key.is-lit { opacity: 1; transform: translateY(1px); box-shadow: none; }
+.cd-burn-key.is-rec .cd-burn-key-dot { background: #ff4b4b; opacity: 1; box-shadow: 0 0 6px #ff4b4b; }
+
+.cd-burn-vu { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; margin-left: 6px; }
+.cd-burn-vu i { width: 4px; height: 100%; border-radius: 1px; background: var(--cd-deck-muted); opacity: 0.35; }
+.cd-burn-vu i.is-on { background: var(--cd-deck-accent); opacity: 1; }
+
+.cd-burn-well { }
+.cd-burn-disc-shell { transform: translate3d(var(--drag-x, 0px), var(--drag-y, 0px), 0) scale(var(--drag-scale, 1)); position: relative; z-index: 2; }
 
 @keyframes cd-burn-stage-in {
     0% {
@@ -1352,11 +1539,15 @@
 @keyframes cd-burn-scrap-out {
     0% {
         opacity: 1;
-        transform: translate3d(var(--drag-x, 0px), var(--drag-y, 0px), 0) rotate(var(--drag-rot, 0deg)) scale(1);
+        transform: translate3d(var(--drag-x, 0px), var(--drag-y, 0px), 0) scale(var(--drag-scale, 1));
+    }
+    70% {
+        opacity: 1;
+        transform: translate3d(calc(var(--trash-x, -210px) * 0.9), calc(var(--trash-y, 0px) - 40px), 0) scale(0.5) rotate(-90deg);
     }
     100% {
         opacity: 0;
-        transform: translate3d(-120px, -24px, 0) rotate(-22deg) scale(0.68);
+        transform: translate3d(var(--trash-x, -210px), var(--trash-y, 0px), 0) scale(0.16) rotate(-180deg);
     }
 }
 
@@ -1392,3 +1583,117 @@
         animation: none !important;
     }
 }
+
+
+/* ---- Fourth-wall pile of empty cases (bottom-left of the chat) + bin ---- */
+.cd-burn-pile {
+    position: absolute;
+    left: 2.8rem;
+    bottom: calc(100% + 6px);
+    width: 132px;
+    height: 190px;
+    z-index: 4;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(24px);
+    transition: opacity 220ms ease, transform 260ms cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+.cd-burn-pile.is-active { opacity: 1; transform: none; }
+.cd-burn-pile-item { position: absolute; left: 0; bottom: 0; }
+.cd-burn-pile-3 { transform: translate(-3px, 8px) rotate(-3deg); }
+.cd-burn-pile-2 { transform: translate(4px, 4px) rotate(2deg); }
+.cd-burn-pile-1 { transition: transform 420ms cubic-bezier(0.3, 1.3, 0.4, 1); animation: cd-burn-pile-in 380ms cubic-bezier(0.22, 1.2, 0.36, 1) backwards; }
+.cd-burn-pile-1.is-lifted { transform: translateY(-28px); }
+.cd-burn-pile-1.is-gone { visibility: hidden; }
+.cd-burn-pile .cd-case-disc-slot { opacity: 0; }
+.cd-burn-pile-1.has-disc .cd-case-disc-slot { opacity: 1; transition-delay: 0s; }
+.cd-burn-pile-1.is-open .cd-case-lid { transform: rotateY(-112deg); }
+.cd-burn-pile .cd-case-wrap { pointer-events: none; }
+
+@keyframes cd-burn-pile-in {
+    0% { transform: translate(4px, 4px) rotate(2deg); }
+    100% { transform: none; }
+}
+
+.cd-burn-traveller {
+    position: fixed;
+    z-index: 2000;
+    pointer-events: none;
+}
+.cd-burn-traveller-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 150px;
+    height: 150px;
+    margin: -75px 0 0 -75px;
+    border-radius: 50%;
+    border: 2px solid var(--cd-deck-accent);
+    opacity: 0;
+    animation: cd-burn-membrane 760ms ease-out both;
+}
+@keyframes cd-burn-membrane {
+    0% { opacity: 0.9; transform: scale(0.4); }
+    60% { opacity: 0.5; }
+    100% { opacity: 0; transform: scale(2.2); }
+}
+
+.cd-burn-bin {
+    position: absolute;
+    right: calc(100% + 16px);
+    bottom: 38px;
+    transform-origin: 50% 100%;
+    transition: transform 180ms ease;
+    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.18));
+}
+.cd-burn-bin svg { display: block; overflow: visible; }
+.cd-burn-bin-lid { transform-box: fill-box; transform-origin: 0% 100%; transition: transform 220ms cubic-bezier(0.22, 1.5, 0.36, 1); }
+.cd-burn-bin.is-open { transform: scale(1.08); }
+.cd-burn-bin.is-open .cd-burn-bin-lid { transform: rotate(-52deg) translate(-2px, -2px); }
+.cd-burn-bin.is-thrown { animation: cd-burn-bin-wobble 360ms ease-out; }
+@keyframes cd-burn-bin-wobble {
+    0%, 100% { transform: rotate(0); }
+    25% { transform: rotate(-5deg) scale(1.06); }
+    55% { transform: rotate(4deg); }
+    80% { transform: rotate(-2deg); }
+}
+
+.cd-burn-stage { left: 76px; right: 0; width: calc(100% - 76px); }
+@media (max-width: 520px) {
+    .cd-burn-pile { transform-origin: bottom left; }
+    .cd-burn-pile.is-active { transform: scale(0.8); }
+}
+
+/* Hide the freshly-arrived real case until the flying one has landed on it */
+.cd-sending .notes .note.mine:last-child .cd-case-wrap { visibility: hidden; }
+.cd-burn-timer { color: var(--cd-deck-lcd-ink); }
+.cd-burn-timer-max { color: inherit; opacity: 0.6; }
+
+/* Selection outline: same slate as the active room / tab highlight */
+.cd-burn-bin { border-radius: 16px; }
+.cd-burn-bin.is-open { outline: 2px solid rgba(78, 89, 104, 0.7); outline-offset: 4px; background: rgba(255, 255, 255, 0.6); }
+.cd-burn-pile-1 .cd-case-wrap { border-radius: 10px; transition: outline-color 160ms ease; outline: 2px solid transparent; outline-offset: 4px; }
+.cd-burn-cases-ring { display: none; }
+.cd-burn-pile.is-target .cd-burn-pile-1 .cd-case-wrap { outline-color: rgba(78, 89, 104, 0.7); background: rgba(255, 255, 255, 0.35); }
+.cd-burn-pile { left: auto; right: 1rem; bottom: 0.4rem; }
+.cd-burn-traveller-ring { display: none; }
+
+.cd-burn-bin { padding: 6px; }
+.cd-burn-bin.is-open { outline: 2px solid rgba(78, 89, 104, 0.7); border-radius: 16px; }
+.cd-burn-pile-1 { border-radius: 12px; }
+.cd-burn-pile.is-target .cd-burn-pile-1 { box-shadow: 0 0 0 3px rgba(78, 89, 104, 0.7), 0 0 0 7px rgba(255, 255, 255, 0.55); }
+.cd-burn-pile.is-target .cd-burn-pile-1 .cd-case-wrap { outline-color: transparent; background: none; }
+
+/* No red while swiping: selection is shown on the bin / case instead */
+.cd-burn-stage.is-scrap .cd-burn-led { background: var(--cd-deck-accent); box-shadow: none; }
+.cd-burn-stage.is-scrap .cd-burn-voice-halo { background: none; box-shadow: none; }
+.cd-burn-stage.is-scrap .cd-burn-ring-fill { stroke: var(--cd-deck-accent); }
+
+/* Bin: no chip, the bounding box is exactly the drawing */
+.cd-burn-bin { display: block; width: auto; height: auto; padding: 0; background: none; border: 0; box-shadow: none; }
+.cd-burn-bin.is-open { background: none; outline-offset: 2px; border-radius: 14px; }
+
+/* Remove selection outlines on bin and CD case; lid open & lift are the feedback */
+.cd-burn-bin.is-open { outline: none; background: none; }
+.cd-burn-pile.is-target .cd-burn-pile-1 { box-shadow: none; }
+.cd-burn-pile.is-target .cd-burn-pile-1 .cd-case-wrap { outline: none; background: none; }

@@ -152,7 +152,7 @@ export default function YouPage() {
     const TABS = [
         { id: 'bubble', label: 'Bubble' },
         { id: 'effects', label: 'Effects' },
-        { id: 'skin', label: 'Player skin' },
+        { id: 'skin', label: 'Audio gear' },
         { id: 'account', label: 'Account' },
     ] as const
     const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -355,7 +355,7 @@ export default function YouPage() {
 
             <div className="you-panel" role="tabpanel" id="you-panel-skin" aria-labelledby="you-tab-skin" hidden={tab !== 'skin'}>
                 <fieldset>
-                    <legend>CD player skin</legend>
+                    <legend>Audio equipment skin (CD player, recorder and mic)</legend>
                     <CdSkinPicker value={cdSkin} onChange={setCdSkin} />
                 </fieldset>
             </div>
