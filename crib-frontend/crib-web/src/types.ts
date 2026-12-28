@@ -103,23 +103,10 @@ export type Turn = {
     segmentId?: string
 }
 
-// How to draw a face. Only the sign-in page art uses this.
-export type Look = {
-    skin: string
-    hair: string
-    style: 'short' | 'bun' | 'long' | 'bald' | 'curly' | 'bob'
-    top: string
-    wall: string
-    glasses?: boolean
-    moustache?: boolean
-    bindi?: boolean
-}
-
 export type Person = {
     id: string
     name: string
     bubble: BubbleStyle
-    look?: Look
     photo?: string
 }
 

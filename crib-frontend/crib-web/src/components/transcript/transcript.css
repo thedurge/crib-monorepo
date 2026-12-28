@@ -1,5 +1,5 @@
 /* Transcript player — CD deck theme (vars come from cd-skin-* classes) */
-.tp-backdrop { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(14, 12, 18, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.tp-backdrop { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(14, 12, 18, 0.72); backdrop-filter: blur(10px); }
 .tp-card { display: flex; flex-direction: column; width: 100%; max-width: 400px; height: min(76dvh, 660px); background: var(--cd-deck-bg, #d4dae2); color: var(--cd-deck-ink, #1d2430); border: 1px solid var(--cd-deck-border, rgba(0,0,0,.2)); border-radius: 28px; box-shadow: var(--cd-deck-shadow, 0 24px 64px rgba(0,0,0,.5)); overflow: hidden; }
 @media (max-width: 430px) { .tp-backdrop { padding: 24px 20px; } .tp-card { height: 74dvh; border-radius: 22px; } }
 
