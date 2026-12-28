@@ -6,7 +6,7 @@ Imagine everyone in your circle has their own personal **CD player**.
 
 When a family member or close friend records a voice note, it arrives on your shelf like a **CD**—ready to drop in and play whenever you have a quiet moment, hearing the laugh, the pause, and the warmth in their real voice. And when you hop on a live call together, an **invisible AI agent** listens quietly in the background. It never interrupts and never joins the conversation. Instead, after the call ends, it pulls out the funniest, warmest, and most memorable moments and presses them into **memory CDs** that you can spin back on your CD player anytime.
 
-Your **memories refresh daily**, and **voice sticker drops happen weekly**—adding a little sense of excitement that keeps you wanting to interact with the people you care about.
+Your **memories refresh daily**, and every week Crib also turns your circle's signature catchphrases and laughs from voice notes into collectible **voice stickers** you can stick onto CD cases and play back anytime. These **weekly sticker drops** add a little sense of excitement that keeps you wanting to interact with the people you care about.
 
 No algorithmic feed, no AI slop—just the voices of the people you actually care about, playable in whatever language you prefer to read.
 
