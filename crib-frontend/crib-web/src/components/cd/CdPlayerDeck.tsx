@@ -18,6 +18,7 @@ export type CdPlayerDeckProps = {
     meId?: string
     onTogglePlay?: () => void
     onOpenTranscript?: () => void
+    onEject?: () => void
     idlePrompt?: string
     className?: string
 }
@@ -35,6 +36,7 @@ export function CdPlayerDeck({
     meId,
     onTogglePlay,
     onOpenTranscript,
+    onEject,
     idlePrompt = 'Tap a CD to play',
     className = '',
 }: CdPlayerDeckProps) {
@@ -77,7 +79,25 @@ export function CdPlayerDeck({
             aria-label="CD Player"
         >
             {/* Clear / tinted lid window with spinning CD, flip-out eject, or empty spindle */}
-            <div className="cd-deck-window" aria-hidden="true">
+            <div
+                className={`cd-deck-window ${isLoaded && onEject ? 'is-ejectable' : ''}`}
+                role={isLoaded && onEject ? 'button' : undefined}
+                tabIndex={isLoaded && onEject ? 0 : undefined}
+                aria-label={isLoaded && onEject ? 'Eject CD' : undefined}
+                aria-hidden={!(isLoaded && onEject) ? true : undefined}
+                title={isLoaded && onEject ? 'Eject CD' : undefined}
+                onClick={isLoaded && onEject ? onEject : undefined}
+                onKeyDown={
+                    isLoaded && onEject
+                        ? (e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault()
+                                  onEject()
+                              }
+                          }
+                        : undefined
+                }
+            >
                 <div className="cd-deck-well">
                     <div className="cd-deck-spindle">
                         <span className="cd-deck-spindle-ring" />

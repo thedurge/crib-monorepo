@@ -4,6 +4,7 @@ import {
     markHeard,
     closeTranscript,
     openTranscript,
+    stopPlaying,
     translatePlaying,
     setIsPlaying,
     useStore,
@@ -255,6 +256,7 @@ export function Shell() {
                             meId={meId}
                             onTogglePlay={() => toggleRef.current?.()}
                             onOpenTranscript={nowPlaying ? openTranscript : undefined}
+                            onEject={nowPlaying && !nowPlaying.transcriptOpen ? stopPlaying : undefined}
                         />
                     }
                 >

@@ -592,6 +592,10 @@
     overflow: hidden;
 }
 
+.cd-deck-window.is-ejectable {
+    cursor: pointer;
+}
+
 .cd-deck-well {
     position: relative;
     width: 100%;
