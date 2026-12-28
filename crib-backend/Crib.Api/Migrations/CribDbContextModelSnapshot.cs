@@ -23,33 +23,6 @@ namespace Crib.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Crib.Api.Data.RoomSavedClip", b =>
-                {
-                    b.HasOne("Crib.Api.Data.CallClip", "Clip")
-                        .WithMany("SavedInRooms")
-                        .HasForeignKey("ClipId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Crib.Api.Data.Room", "Room")
-                        .WithMany()
-                        .HasForeignKey("RoomId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Crib.Api.Data.Profile", "SavedByUser")
-                        .WithMany()
-                        .HasForeignKey("SavedByUserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Clip");
-
-                    b.Navigation("Room");
-
-                    b.Navigation("SavedByUser");
-                });
-
             modelBuilder.Entity("Crib.Api.Data.CallClip", b =>
                 {
                     b.Property<Guid>("Id")
@@ -58,6 +31,9 @@ namespace Crib.Api.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.PrimitiveCollection<float[]>("Embedding")
+                        .HasColumnType("real[]");
 
                     b.Property<double>("EndSec")
                         .HasColumnType("double precision");
@@ -331,6 +307,29 @@ namespace Crib.Api.Migrations
                     b.ToTable("RoomMembers", "crib");
                 });
 
+            modelBuilder.Entity("Crib.Api.Data.RoomSavedClip", b =>
+                {
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SavedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RoomId", "ClipId");
+
+                    b.HasIndex("ClipId");
+
+                    b.HasIndex("SavedByUserId");
+
+                    b.ToTable("RoomSavedClips", "crib");
+                });
+
             modelBuilder.Entity("Crib.Api.Data.VoiceNote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -357,6 +356,10 @@ namespace Crib.Api.Migrations
                     b.Property<float>("DurationSec")
                         .HasColumnType("real")
                         .HasColumnName("duration_sec");
+
+                    b.PrimitiveCollection<float[]>("Embedding")
+                        .HasColumnType("real[]")
+                        .HasColumnName("embedding");
 
                     b.Property<string>("LanguageCode")
                         .HasColumnType("text")
@@ -416,29 +419,6 @@ namespace Crib.Api.Migrations
                     b.ToTable("voice_notes", "crib");
                 });
 
-            modelBuilder.Entity("Crib.Api.Data.RoomSavedClip", b =>
-                {
-                    b.Property<Guid>("RoomId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ClipId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("SavedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("SavedByUserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("RoomId", "ClipId");
-
-                    b.HasIndex("ClipId");
-
-                    b.HasIndex("SavedByUserId");
-
-                    b.ToTable("RoomSavedClips", "crib");
-                });
-
             modelBuilder.Entity("Crib.Api.Data.VoiceNoteRead", b =>
                 {
                     b.Property<Guid>("NoteId")
@@ -455,33 +435,6 @@ namespace Crib.Api.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("VoiceNoteReads", "crib");
-                });
-
-            modelBuilder.Entity("Crib.Api.Data.RoomSavedClip", b =>
-                {
-                    b.HasOne("Crib.Api.Data.CallClip", "Clip")
-                        .WithMany("SavedInRooms")
-                        .HasForeignKey("ClipId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Crib.Api.Data.Room", "Room")
-                        .WithMany()
-                        .HasForeignKey("RoomId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Crib.Api.Data.Profile", "SavedByUser")
-                        .WithMany()
-                        .HasForeignKey("SavedByUserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Clip");
-
-                    b.Navigation("Room");
-
-                    b.Navigation("SavedByUser");
                 });
 
             modelBuilder.Entity("Crib.Api.Data.CallClip", b =>
@@ -582,6 +535,33 @@ namespace Crib.Api.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Crib.Api.Data.RoomSavedClip", b =>
+                {
+                    b.HasOne("Crib.Api.Data.CallClip", "Clip")
+                        .WithMany("SavedInRooms")
+                        .HasForeignKey("ClipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Room", "Room")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Profile", "SavedByUser")
+                        .WithMany()
+                        .HasForeignKey("SavedByUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Clip");
+
+                    b.Navigation("Room");
+
+                    b.Navigation("SavedByUser");
+                });
+
             modelBuilder.Entity("Crib.Api.Data.VoiceNote", b =>
                 {
                     b.HasOne("Crib.Api.Data.VoiceNote", "ReplyTo")
@@ -611,29 +591,6 @@ namespace Crib.Api.Migrations
                     b.Navigation("Sender");
                 });
 
-            modelBuilder.Entity("Crib.Api.Data.RoomSavedClip", b =>
-                {
-                    b.Property<Guid>("RoomId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ClipId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("SavedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("SavedByUserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("RoomId", "ClipId");
-
-                    b.HasIndex("ClipId");
-
-                    b.HasIndex("SavedByUserId");
-
-                    b.ToTable("RoomSavedClips", "crib");
-                });
-
             modelBuilder.Entity("Crib.Api.Data.VoiceNoteRead", b =>
                 {
                     b.HasOne("Crib.Api.Data.VoiceNote", "Note")
@@ -651,6 +608,11 @@ namespace Crib.Api.Migrations
                     b.Navigation("Note");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.CallClip", b =>
+                {
+                    b.Navigation("SavedInRooms");
                 });
 
             modelBuilder.Entity("Crib.Api.Data.CallSession", b =>

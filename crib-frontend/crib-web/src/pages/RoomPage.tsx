@@ -7,9 +7,11 @@ import { NoteRow } from '../components/NoteRow'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { RecordBar } from '../components/RecordBar'
 import { RoomAvatar } from '../components/RoomAvatar'
+import { RoomSearchPanel } from '../components/RoomSearchPanel'
 import { RoomSavedMemories } from '../components/layout'
 import { errorMessage } from '../lib/api'
 import { dayLabel, nameList } from '../lib/format'
+import type { RoomSearchResult } from '../lib/roomSearch'
 import { createInvite, leaveRoom, loadClips, loadRoomNotes, markRoomRead, play, refreshRoom, setMemorySavedInRoom, setRoomPhoto, useStore } from '../lib/store'
 import { useWhoIsOnCall } from '../lib/useWhoIsOnCall'
 import type { Invite, Memory, Room, VoiceNote } from '../types'
@@ -22,6 +24,8 @@ export default function RoomPage() {
     const demoSearch = demo || new URLSearchParams(location.search).get('demo') === '1' ? '?demo=1' : ''
     const [replyToId, setReplyToId] = useState<string | null>(null)
     const [showDetails, setShowDetails] = useState(false)
+    const [searchOpen, setSearchOpen] = useState(false)
+    const [jumpNoteId, setJumpNoteId] = useState<string | null>(null)
     const scrollRef = useRef<HTMLDivElement>(null)
     const prevScrollHeightRef = useRef<number | null>(null)
     const lastNewestNoteIdRef = useRef<string | null>(null)
@@ -95,6 +99,25 @@ export default function RoomPage() {
         }
     }, [inRoom])
 
+    // Jump to a voice note after closing search results.
+    useEffect(() => {
+        if (searchOpen || !jumpNoteId) return
+        const el = document.getElementById(`note-${jumpNoteId}`)
+        if (!el) return
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        el.classList.add('note-jump-highlight')
+        const timer = window.setTimeout(() => {
+            el.classList.remove('note-jump-highlight')
+            setJumpNoteId(null)
+        }, 2200)
+        return () => window.clearTimeout(timer)
+    }, [searchOpen, jumpNoteId, inRoom])
+
+    function handleSelectSearchResult(result: RoomSearchResult) {
+        setSearchOpen(false)
+        setJumpNoteId(result.id)
+    }
+
     async function handleLoadOlder() {
         if (!roomId || !pagination?.nextBefore || pagination.loading) return
         const el = scrollRef.current
@@ -137,6 +160,16 @@ export default function RoomPage() {
                         <h1>{room.name}</h1>
                         <p>{others.length ? `You, ${nameList(others)}` : 'Only you so far'}</p>
                     </div>
+                    <Button
+                        type="button"
+                        className={`text-button room-search-btn ${searchOpen ? 'is-active' : ''}`}
+                        aria-label={searchOpen ? 'Close search' : 'Search room'}
+                        aria-expanded={searchOpen}
+                        onClick={() => setSearchOpen((open) => !open)}
+                        title="Search voice notes & memories"
+                    >
+                        <Icon name="search" size={18} />
+                    </Button>
                     <Button type="button" className="text-button room-details-btn" aria-label="Details" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
                         <span className="btn-label">Details</span>
                         <span className="btn-icon" aria-hidden="true">⋯</span>
@@ -155,44 +188,56 @@ export default function RoomPage() {
                     </Link>
                 </header>
 
-                <div className="notes" ref={scrollRef}>
-                    {pagination?.hasMore && (
-                        <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0' }}>
-                            <Button
-                                type="button"
-                                className="button quiet"
-                                disabled={pagination.loading}
-                                onClick={() => void handleLoadOlder()}
-                            >
-                                {pagination.loading ? 'Loading...' : 'Load older notes'}
-                            </Button>
+                {searchOpen ? (
+                    <RoomSearchPanel
+                        room={room}
+                        people={people}
+                        meId={meId}
+                        onClose={() => setSearchOpen(false)}
+                        onSelectResult={handleSelectSearchResult}
+                    />
+                ) : (
+                    <>
+                        <div className="notes" ref={scrollRef}>
+                            {pagination?.hasMore && (
+                                <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0' }}>
+                                    <Button
+                                        type="button"
+                                        className="button quiet"
+                                        disabled={pagination.loading}
+                                        onClick={() => void handleLoadOlder()}
+                                    >
+                                        {pagination.loading ? 'Loading...' : 'Load older notes'}
+                                    </Button>
+                                </div>
+                            )}
+                            {inRoom.length === 0 && !notesError && !pagination?.loading && (
+                                <p className="rooms-empty">Nobody has said anything here yet. Go first.</p>
+                            )}
+                            {days.map((day) => (
+                                <section key={day.label}>
+                                    <h2 className="day">{day.label}</h2>
+                                    <ul>
+                                        {day.notes.map((note) => (
+                                            <NoteRow
+                                                key={note.id}
+                                                note={note}
+                                                sender={people[note.senderId]}
+                                                mine={note.senderId === meId}
+                                                unheard={newHere.includes(note.id)}
+                                                repliedTo={withSender(note.replyToId)}
+                                                onReply={() => setReplyToId(note.id)}
+                                            />
+                                        ))}
+                                    </ul>
+                                </section>
+                            ))}
                         </div>
-                    )}
-                    {inRoom.length === 0 && !notesError && !pagination?.loading && (
-                        <p className="rooms-empty">Nobody has said anything here yet. Go first.</p>
-                    )}
-                    {days.map((day) => (
-                        <section key={day.label}>
-                            <h2 className="day">{day.label}</h2>
-                            <ul>
-                                {day.notes.map((note) => (
-                                    <NoteRow
-                                        key={note.id}
-                                        note={note}
-                                        sender={people[note.senderId]}
-                                        mine={note.senderId === meId}
-                                        unheard={newHere.includes(note.id)}
-                                        repliedTo={withSender(note.replyToId)}
-                                        onReply={() => setReplyToId(note.id)}
-                                    />
-                                ))}
-                            </ul>
-                        </section>
-                    ))}
-                </div>
 
-                {notesError && <p className="room-warning error" role="alert">{notesError}</p>}
-                <RecordBar roomId={room.id} replyTo={withSender(replyToId) ?? null} onCancelReply={() => setReplyToId(null)} />
+                        {notesError && <p className="room-warning error" role="alert">{notesError}</p>}
+                        <RecordBar roomId={room.id} replyTo={withSender(replyToId) ?? null} onCancelReply={() => setReplyToId(null)} />
+                    </>
+                )}
             </main>
             {showDetails && <RoomDetails room={room} demoSearch={demoSearch} onClose={() => setShowDetails(false)} />}
         </>

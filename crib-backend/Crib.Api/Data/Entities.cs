@@ -72,6 +72,8 @@ public class VoiceNote
     public Dictionary<string, string> Translations { get; set; } = [];
     // Word-level timestamps from Sarvam STT, stored as JSONB.
     public List<WordTimestamp>? Words { get; set; }
+    // 768-dim multilingual semantic embedding from Sarvam Token Factory (embeddinggemma-2).
+    public float[]? Embedding { get; set; }
 
     public Room Room { get; set; } = null!;
     public Profile Sender { get; set; } = null!;
@@ -181,6 +183,8 @@ public class CallClip
     public double EndSec { get; set; }
     public Guid[] SpeakerIds { get; set; } = [];
     public List<CallClipSegment> Segments { get; set; } = [];
+    // 768-dim multilingual semantic embedding from Sarvam Token Factory (embeddinggemma-2).
+    public float[]? Embedding { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public CallSession Session { get; set; } = null!;

@@ -37,4 +37,8 @@ public interface ISarvamClient
     Task<VibeTagResponse> TagVibeAsync(
         VibeTagRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<float[]>> EmbedAsync(
+        IReadOnlyList<string> inputs,
+        CancellationToken cancellationToken = default);
 }

@@ -99,6 +99,21 @@ public class NoteTranscriber(
 
             note.AsSpoken = await sarvam.RomanizeAsync(note.Transcript, note.LanguageCode, ct);
             note.Status = VoiceNoteStatus.Done;
+
+            // Compute multilingual semantic embedding for room search (best-effort; never fail transcription).
+            var embedText = RoomSearchService.BuildVoiceNoteDocument(note.Transcript, note.AsSpoken);
+            if (!string.IsNullOrWhiteSpace(embedText))
+            {
+                try
+                {
+                    var vectors = await sarvam.EmbedAsync([embedText], ct);
+                    if (vectors.Count > 0 && vectors[0].Length > 0) note.Embedding = vectors[0];
+                }
+                catch (Exception embedEx)
+                {
+                    logger.LogWarning(embedEx, "Embedding voice note {NoteId} failed; will backfill on search.", note.Id);
+                }
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)

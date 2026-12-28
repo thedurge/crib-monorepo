@@ -227,7 +227,7 @@ public class CallClipWorker(
                 // Ensure all session participants who uploaded tracks can also delete the clip.
                 foreach (var t in uploadedTracks) speakerIds.Add(t.UserId);
 
-                db.CallClips.Add(new CallClip
+                var clip = new CallClip
                 {
                     SessionId = session.Id,
                     RoomId = session.RoomId,
@@ -240,7 +240,23 @@ public class CallClipWorker(
                     EndSec = clipEnd,
                     SpeakerIds = [.. speakerIds],
                     Segments = clipSegments,
-                });
+                };
+
+                var clipDoc = RoomSearchService.BuildClipDocument(clip);
+                if (!string.IsNullOrWhiteSpace(clipDoc))
+                {
+                    try
+                    {
+                        var vectors = await sarvam.EmbedAsync([clipDoc], ct);
+                        if (vectors.Count > 0 && vectors[0].Length > 0) clip.Embedding = vectors[0];
+                    }
+                    catch (Exception embedEx)
+                    {
+                        logger.LogWarning(embedEx, "Embedding call clip for session {SessionId} failed; will backfill on search.", session.Id);
+                    }
+                }
+
+                db.CallClips.Add(clip);
             }
 
             session.Status = CallSessionStatus.Done;

@@ -724,6 +724,61 @@ public sealed class SarvamClient : ISarvamClient
         }
     }
 
+    public async Task<IReadOnlyList<float[]>> EmbedAsync(
+        IReadOnlyList<string> inputs,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureApiKey();
+        if (inputs.Count == 0) return [];
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/v2/embeddings")
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new
+                {
+                    model = _options.EmbeddingModel,
+                    input = inputs
+                }, JsonOptions),
+                Encoding.UTF8,
+                "application/json")
+        };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
+
+        using var res = await _http.SendAsync(req, cancellationToken);
+        var body = await res.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!res.IsSuccessStatusCode)
+        {
+            throw new SarvamApiException((int)res.StatusCode, $"Sarvam Embeddings failed ({(int)res.StatusCode}): {body}");
+        }
+
+        var raw = JsonSerializer.Deserialize<SarvamEmbeddingsRawResponse>(body, JsonOptions)
+                  ?? throw new SarvamApiException(502, "Empty response from Sarvam Embeddings.");
+
+        var ordered = (raw.Data ?? [])
+            .OrderBy(d => d.Index)
+            .Select(d => d.Embedding ?? [])
+            .ToList();
+
+        if (ordered.Count != inputs.Count)
+        {
+            throw new SarvamApiException(502, $"Sarvam Embeddings returned {ordered.Count} vectors for {inputs.Count} inputs.");
+        }
+
+        return ordered;
+    }
+
+    private sealed class SarvamEmbeddingsRawResponse
+    {
+        [JsonPropertyName("data")] public List<EmbeddingItem>? Data { get; set; }
+
+        public sealed class EmbeddingItem
+        {
+            [JsonPropertyName("index")] public int Index { get; set; }
+            [JsonPropertyName("embedding")] public float[]? Embedding { get; set; }
+        }
+    }
+
     private sealed class ClipSelectionLlmEnvelope
     {
         [JsonPropertyName("clips")] public List<SelectedClip>? Clips { get; set; }
