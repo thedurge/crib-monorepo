@@ -12,6 +12,7 @@ const LINES = {
     back: 'M14.500 5 7.500 12l7 7',
     close: 'M6 6l12 12M18 6 6 18',
     clip: 'M6.500 9a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM6.500 20a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8.500 8 20 18M8.500 16 20 6',
+    search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
 }
 
 type Props = { name: keyof typeof PATHS | keyof typeof LINES; size?: number }

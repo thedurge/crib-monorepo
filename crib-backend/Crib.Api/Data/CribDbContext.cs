@@ -92,6 +92,7 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
                         (a, b) => JsonSerializer.Serialize(a, JsonSerializerOptions.Web) == JsonSerializer.Serialize(b, JsonSerializerOptions.Web),
                         value => value == null ? 0 : JsonSerializer.Serialize(value, JsonSerializerOptions.Web).GetHashCode(),
                         value => value == null ? null : value.ToList()));
+            entity.Property(n => n.Embedding).HasColumnName("embedding");
 
             entity.HasIndex(n => n.AudioPath).IsUnique().HasDatabaseName("voice_notes_audio_path_key");
             entity.HasIndex(n => new { n.RoomId, n.CreatedAt }).HasDatabaseName("voice_notes_room_created");

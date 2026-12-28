@@ -18,9 +18,11 @@ builder.Services.Configure<SarvamOptions>(options =>
     options.TranslateModel = builder.Configuration["SARVAM_TRANSLATE_MODEL"] ?? options.TranslateModel;
     options.LlmModel = builder.Configuration["SARVAM_LLM_MODEL"] ?? options.LlmModel;
     options.PrismModel = builder.Configuration["SARVAM_PRISM_MODEL"] ?? options.PrismModel;
+    options.EmbeddingModel = builder.Configuration["SARVAM_EMBEDDING_MODEL"] ?? options.EmbeddingModel;
 });
 
 builder.Services.AddSingleton<FeedRankerService>();
+builder.Services.AddScoped<RoomSearchService>();
 builder.Services.AddHttpClient<ISarvamClient, SarvamClient>((sp, client) =>
 {
     var opts = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SarvamOptions>>().Value;
