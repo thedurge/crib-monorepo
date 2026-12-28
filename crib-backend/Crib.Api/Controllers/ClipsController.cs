@@ -44,7 +44,7 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
             .AsNoTracking()
             .Include(r => r.Sticker).ThenInclude(s => s.Speakers)
             .Include(r => r.Sticker).ThenInclude(s => s.SavedInRooms)
-            .Where(r => clipIds.Contains(r.ClipId))
+            .Where(r => clipIds.Contains(r.ClipId) && r.Sticker.Status == StickerStatus.Approved)
             .OrderBy(r => r.SlotIndex)
             .ThenBy(r => r.CreatedAt)
             .ToListAsync(ct);
@@ -147,7 +147,7 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
             clip.Room.Members.Any(m => m.UserId == userId) ||
             clip.SavedInRooms.Any(s => s.Room.Members.Any(m => m.UserId == userId)));
 
-        if (!canAccess)
+        if (clip is null || !canAccess)
             return NotFound(new { message = "Clip not found." });
 
         var idx = clip.Segments.FindIndex(s => s.Id == segmentId);
@@ -192,7 +192,7 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
             clip.Room.Members.Any(m => m.UserId == userId) ||
             clip.SavedInRooms.Any(s => s.Room.Members.Any(m => m.UserId == userId)));
 
-        if (!canAccess)
+        if (clip is null || !canAccess)
             return NotFound(new { message = "Clip not found." });
 
         if (!clip.SpeakerIds.Contains(userId) && clip.Room.CreatedBy != userId)

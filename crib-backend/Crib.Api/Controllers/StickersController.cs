@@ -168,12 +168,15 @@ public class StickersController(CribDbContext db, SupabaseStorage storage) : Con
             return Forbid();
         }
 
+        var audioPathToDelete = sticker.AudioPath;
         sticker.Status = StickerStatus.Rejected;
         sticker.RejectedAt = DateTimeOffset.UtcNow;
         db.RoomSavedStickers.RemoveRange(sticker.SavedInRooms);
         db.NoteReactions.RemoveRange(sticker.NoteReactions);
         db.MemoryReactions.RemoveRange(sticker.MemoryReactions);
         await db.SaveChangesAsync(ct);
+
+        await TryDeleteDedicatedStickerAudioAsync(audioPathToDelete, ct);
         return NoContent();
     }
 
@@ -196,8 +199,11 @@ public class StickersController(CribDbContext db, SupabaseStorage storage) : Con
             return Forbid();
         }
 
+        var audioPathToDelete = sticker.AudioPath;
         db.Stickers.Remove(sticker);
         await db.SaveChangesAsync(ct);
+
+        await TryDeleteDedicatedStickerAudioAsync(audioPathToDelete, ct);
         return NoContent();
     }
 
@@ -279,13 +285,13 @@ public class StickersController(CribDbContext db, SupabaseStorage storage) : Con
             mine.RoomId = request.RoomId;
             if (request.Side is not null && (wantBack != (mine.SlotIndex >= 6)))
             {
-                var usedSlots = existingReactions.Where(r => r.Id != mine.Id).Select(r => r.SlotIndex).ToHashSet();
+                var usedSlots = existingReactions.Where(r => r.Id != mine.Id).Select(r => r.SlotIndex).ToList();
                 mine.SlotIndex = PickSlotIndex(usedSlots, request.Side);
             }
         }
         else
         {
-            var usedSlots = existingReactions.Select(r => r.SlotIndex).ToHashSet();
+            var usedSlots = existingReactions.Select(r => r.SlotIndex).ToList();
             var slotIndex = PickSlotIndex(usedSlots, request.Side);
             mine = new NoteReaction
             {
@@ -335,8 +341,8 @@ public class StickersController(CribDbContext db, SupabaseStorage storage) : Con
 
         var canAccessClip = await db.CallClips.AnyAsync(
             c => c.Id == clipId && (
-                myRoomIds.Contains(c.RoomId) ||
-                c.SavedInRooms.Any(s => myRoomIds.Contains(s.RoomId))),
+                c.RoomId == request.RoomId ||
+                c.SavedInRooms.Any(s => s.RoomId == request.RoomId)),
             ct);
         if (!canAccessClip)
         {
@@ -366,13 +372,13 @@ public class StickersController(CribDbContext db, SupabaseStorage storage) : Con
             mine.RoomId = request.RoomId;
             if (request.Side is not null && (wantBack != (mine.SlotIndex >= 6)))
             {
-                var usedSlots = existingReactions.Where(r => r.Id != mine.Id).Select(r => r.SlotIndex).ToHashSet();
+                var usedSlots = existingReactions.Where(r => r.Id != mine.Id).Select(r => r.SlotIndex).ToList();
                 mine.SlotIndex = PickSlotIndex(usedSlots, request.Side);
             }
         }
         else
         {
-            var usedSlots = existingReactions.Select(r => r.SlotIndex).ToHashSet();
+            var usedSlots = existingReactions.Select(r => r.SlotIndex).ToList();
             var slotIndex = PickSlotIndex(usedSlots, request.Side);
             mine = new MemoryReaction
             {
@@ -422,14 +428,59 @@ public class StickersController(CribDbContext db, SupabaseStorage storage) : Con
             : new Dictionary<string, string>();
     }
 
-    private static int PickSlotIndex(HashSet<int> usedSlots, string? side = null)
+    private async Task TryDeleteDedicatedStickerAudioAsync(string? audioPath, CancellationToken ct)
     {
-        var start = string.Equals(side, "back", StringComparison.OrdinalIgnoreCase) ? 6 : 0;
+        if (!storage.IsConfigured ||
+            string.IsNullOrWhiteSpace(audioPath) ||
+            !audioPath.StartsWith("stickers/", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            await storage.DeleteAsync([audioPath], ct);
+        }
+        catch
+        {
+            // Best-effort storage cleanup.
+        }
+    }
+
+    private static int PickSlotIndex(IReadOnlyCollection<int> usedSlots, string? side = null)
+    {
+        var slotCounts = new Dictionary<int, int>();
+        foreach (var slot in usedSlots)
+        {
+            slotCounts[slot] = slotCounts.GetValueOrDefault(slot) + 1;
+        }
+
+        var isExplicitBack = string.Equals(side, "back", StringComparison.OrdinalIgnoreCase);
+        var isExplicitFront = string.Equals(side, "front", StringComparison.OrdinalIgnoreCase);
+        var start = isExplicitBack ? 6 : 0;
+
         for (var i = start; i < start + 6; i++)
         {
-            if (!usedSlots.Contains(i)) return i;
+            if (!slotCounts.ContainsKey(i)) return i;
         }
-        return start + (usedSlots.Count % 6);
+
+        if (!isExplicitFront && !isExplicitBack)
+        {
+            for (var i = 6; i < 12; i++)
+            {
+                if (!slotCounts.ContainsKey(i)) return i;
+            }
+
+            return Enumerable.Range(0, 12)
+                .OrderBy(s => slotCounts.GetValueOrDefault(s))
+                .ThenBy(s => s)
+                .First();
+        }
+
+        return Enumerable.Range(start, 6)
+            .OrderBy(s => slotCounts.GetValueOrDefault(s))
+            .ThenBy(s => s)
+            .First();
     }
 
     private static StickerDto ToDto(

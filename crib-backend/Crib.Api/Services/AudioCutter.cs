@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 
@@ -15,6 +16,8 @@ public class AudioCutter(
     IConfiguration config,
     ILogger<AudioCutter> logger)
 {
+    private static readonly ConcurrentDictionary<string, bool> FfmpegAvailabilityCache = new(StringComparer.Ordinal);
+
     public async Task<AudioCutResult> CutAndUploadAsync(
         Guid stickerId,
         string sourceAudioPath,
@@ -32,11 +35,17 @@ public class AudioCutter(
         }
 
         var ffmpegPath = ResolveFfmpegPath();
+        if (!IsFfmpegAvailable(ffmpegPath))
+        {
+            logger.LogWarning("ffmpeg ({FfmpegPath}) is not available; falling back to source audio span for sticker {StickerId}.", ffmpegPath, stickerId);
+            return new AudioCutResult(sourceAudioPath, safeStart, safeEnd, fallbackDuration, WasCut: false);
+        }
+
         var tempDir = Path.Combine(Path.GetTempPath(), $"crib-sticker-{stickerId:N}");
         var srcExt = Path.GetExtension(sourceAudioPath);
         if (string.IsNullOrWhiteSpace(srcExt)) srcExt = ".webm";
         var inputFile = Path.Combine(tempDir, $"source{srcExt}");
-        var outputFile = Path.Combine(tempDir, $"{stickerId:N}.mp3");
+        var outputFile = Path.Combine(tempDir, $"{stickerId:N}.mp4");
 
         try
         {
@@ -64,17 +73,19 @@ public class AudioCutter(
             };
 
             process.StartInfo.ArgumentList.Add("-y");
+            process.StartInfo.ArgumentList.Add("-i");
+            process.StartInfo.ArgumentList.Add(inputFile);
             process.StartInfo.ArgumentList.Add("-ss");
             process.StartInfo.ArgumentList.Add(startArg);
             process.StartInfo.ArgumentList.Add("-to");
             process.StartInfo.ArgumentList.Add(endArg);
-            process.StartInfo.ArgumentList.Add("-i");
-            process.StartInfo.ArgumentList.Add(inputFile);
             process.StartInfo.ArgumentList.Add("-vn");
-            process.StartInfo.ArgumentList.Add("-acodec");
-            process.StartInfo.ArgumentList.Add("libmp3lame");
-            process.StartInfo.ArgumentList.Add("-q:a");
-            process.StartInfo.ArgumentList.Add("4");
+            process.StartInfo.ArgumentList.Add("-c:a");
+            process.StartInfo.ArgumentList.Add("aac");
+            process.StartInfo.ArgumentList.Add("-b:a");
+            process.StartInfo.ArgumentList.Add("96k");
+            process.StartInfo.ArgumentList.Add("-movflags");
+            process.StartInfo.ArgumentList.Add("+faststart");
             process.StartInfo.ArgumentList.Add(outputFile);
 
             if (!process.Start())
@@ -105,8 +116,8 @@ public class AudioCutter(
                 return new AudioCutResult(sourceAudioPath, safeStart, safeEnd, fallbackDuration, WasCut: false);
             }
 
-            var targetPath = $"stickers/{stickerId:N}.mp3";
-            await storage.UploadAsync(SupabaseStorage.Bucket, targetPath, bytes, "audio/mpeg", ct);
+            var targetPath = $"stickers/{stickerId:N}.mp4";
+            await storage.UploadAsync(SupabaseStorage.Bucket, targetPath, bytes, "audio/mp4", ct);
 
             return new AudioCutResult(targetPath, 0.0, fallbackDuration, fallbackDuration, WasCut: true);
         }
@@ -136,5 +147,38 @@ public class AudioCutter(
     {
         var configured = config["Stickers:FfmpegPath"] ?? Environment.GetEnvironmentVariable("FFMPEG_PATH");
         return string.IsNullOrWhiteSpace(configured) ? "ffmpeg" : configured.Trim();
+    }
+
+    private static bool IsFfmpegAvailable(string ffmpegPath)
+    {
+        return FfmpegAvailabilityCache.GetOrAdd(ffmpegPath, static path =>
+        {
+            try
+            {
+                using var probe = new Process
+                {
+                    StartInfo = new ProcessStartInfo
+                    {
+                        FileName = path,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    }
+                };
+                probe.StartInfo.ArgumentList.Add("-version");
+                if (!probe.Start()) return false;
+                if (!probe.WaitForExit(5000))
+                {
+                    try { probe.Kill(); } catch { }
+                    return false;
+                }
+                return probe.ExitCode == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        });
     }
 }

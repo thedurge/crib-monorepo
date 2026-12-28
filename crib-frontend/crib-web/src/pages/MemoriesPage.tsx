@@ -31,18 +31,25 @@ export default function MemoriesPage() {
         ? memories.find((m) => m.id === inspectedMemoryId) ?? null
         : null
 
+    const targetRoom = inspectedMemory
+        ? rooms.find((r) => r.id === inspectedMemory.roomId) ??
+          rooms.find((r) => inspectedMemory.savedToRoomIds?.includes(r.id))
+        : undefined
+
     useEffect(() => {
-        if (inspectedMemory?.roomId) {
-            void loadRoomStickers(inspectedMemory.roomId)
+        if (targetRoom?.id) {
+            void loadRoomStickers(targetRoom.id)
         }
-    }, [inspectedMemory?.roomId])
+    }, [targetRoom?.id])
 
     function handleSelectMemory(memory: Memory, rect?: DOMRect) {
-        const room = rooms.find((candidate) => candidate.id === memory.roomId)
+        const room =
+            rooms.find((candidate) => candidate.id === memory.roomId) ??
+            rooms.find((candidate) => memory.savedToRoomIds?.includes(candidate.id))
         void play({
             id: memory.id,
             kind: 'memory',
-            roomId: memory.roomId,
+            roomId: room?.id ?? memory.roomId,
             title: memory.tagline,
             subtitle: room?.name,
             segments: memory.segments,
@@ -90,31 +97,27 @@ export default function MemoriesPage() {
                 onDelete={(stickerId) => deleteStickerAction(stickerId)}
             />
 
-            {inspectedMemory && (() => {
-                const sourceRoom = rooms.find((r) => r.id === inspectedMemory.roomId)
-                const stickersInRoom = roomStickers[inspectedMemory.roomId] ?? []
-                return (
-                    <CdCaseInspectorModal
-                        open
-                        onClose={() => setInspectedMemoryId(null)}
-                        variant="memory"
-                        title={inspectedMemory.tagline}
-                        createdAt={inspectedMemory.createdAt}
-                        room={sourceRoom}
-                        people={people}
-                        meId={meId}
-                        reactions={inspectedMemory.stickerReactions ?? []}
-                        roomStickers={stickersInRoom}
-                        onAttachSticker={
-                            sourceRoom
-                                ? (stickerId, side) =>
-                                      attachMemorySticker(inspectedMemory.id, stickerId, sourceRoom.id, side)
-                                : undefined
-                        }
-                        onRemoveMySticker={() => removeMemorySticker(inspectedMemory.id)}
-                    />
-                )
-            })()}
+            {inspectedMemory && (
+                <CdCaseInspectorModal
+                    open
+                    onClose={() => setInspectedMemoryId(null)}
+                    variant="memory"
+                    title={inspectedMemory.tagline}
+                    createdAt={inspectedMemory.createdAt}
+                    room={targetRoom}
+                    people={people}
+                    meId={meId}
+                    reactions={inspectedMemory.stickerReactions ?? []}
+                    roomStickers={targetRoom ? (roomStickers[targetRoom.id] ?? []) : []}
+                    onAttachSticker={
+                        targetRoom
+                            ? (stickerId, side) =>
+                                  attachMemorySticker(inspectedMemory.id, stickerId, targetRoom.id, side)
+                            : undefined
+                    }
+                    onRemoveMySticker={() => removeMemorySticker(inspectedMemory.id)}
+                />
+            )}
         </main>
     )
 }

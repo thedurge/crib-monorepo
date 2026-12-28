@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PointerEvent } from 'react'
+import { errorMessage } from '../../lib/api'
 import { dayLabel, timeOfDay } from '../../lib/format'
-import { playStickerAudio, stopStickerAudio } from '../../lib/stickers'
+import { playStickerAudio, stopStickerAudio, useActiveStickerKey } from '../../lib/stickers'
 import type { Person, ReactionSticker, Room, Sticker } from '../../types'
 import { CdDisc } from '../cd/CdDisc'
 import { DieCutSticker } from './DieCutSticker'
@@ -56,12 +57,13 @@ export function CdCaseInspectorModal({
     const baseWidth = variant === 'memory' ? 172 : 132
     const baseHeight = 180
 
+    const activeStickerKey = useActiveStickerKey()
     const [rotY, setRotY] = useState(0)
     const [rotX, setRotX] = useState(0)
     const [isRotating, setIsRotating] = useState(false)
     const [dragOverCase, setDragOverCase] = useState(false)
     const [draggingMineId, setDraggingMineId] = useState<string | null>(null)
-    const [playingKey, setPlayingKey] = useState<string | null>(null)
+    const [inspectorError, setInspectorError] = useState<string | null>(null)
     const [caseScale, setCaseScale] = useState(() => computeCaseScale(baseWidth, baseHeight))
     const [pointerDrag, setPointerDrag] = useState<{
         displayText: string
@@ -88,6 +90,7 @@ export function CdCaseInspectorModal({
         if (!open) return
         setRotY(0)
         setRotX(0)
+        setInspectorError(null)
         setCaseScale(computeCaseScale(baseWidth, baseHeight))
 
         const onResize = () => setCaseScale(computeCaseScale(baseWidth, baseHeight))
@@ -102,6 +105,12 @@ export function CdCaseInspectorModal({
             stopStickerAudio()
         }
     }, [open, onClose, baseWidth, baseHeight])
+
+    useEffect(() => {
+        if (!inspectorError) return
+        const timer = window.setTimeout(() => setInspectorError(null), 4500)
+        return () => window.clearTimeout(timer)
+    }, [inspectorError])
 
     if (!open) return null
 
@@ -124,24 +133,24 @@ export function CdCaseInspectorModal({
         ? roomStickers.filter((s) => s.id !== myAttachedStickerId)
         : roomStickers
 
-    function handlePlaySticker(
-        sticker: Pick<Sticker | ReactionSticker, 'audioUrl' | 'startSec' | 'endSec'>,
-        key: string,
-    ) {
-        setPlayingKey(key)
-        playStickerAudio(sticker)
-        const durMs =
-            sticker.endSec > (sticker.startSec || 0)
-                ? Math.ceil((sticker.endSec - (sticker.startSec || 0)) * 1000) + 250
-                : 1500
-        window.setTimeout(() => {
-            setPlayingKey((curr) => (curr === key ? null : curr))
-        }, durMs)
-    }
-
     async function handleAttach(stickerId: string) {
         if (!onAttachSticker) return
-        await onAttachSticker(stickerId, getFacingSide(rotY))
+        setInspectorError(null)
+        try {
+            await onAttachSticker(stickerId, getFacingSide(rotY))
+        } catch (err) {
+            setInspectorError(errorMessage(err))
+        }
+    }
+
+    async function handleRemoveMine() {
+        if (!onRemoveMySticker) return
+        setInspectorError(null)
+        try {
+            await onRemoveMySticker()
+        } catch (err) {
+            setInspectorError(errorMessage(err))
+        }
     }
 
     // Holding & dragging anywhere on the screen (outside tray / my interactive sticker) rotates the CD case.
@@ -149,7 +158,9 @@ export function CdCaseInspectorModal({
     // On release after rotating, the case smoothly settles onto its front or back.
     function handleBackdropPointerDown(e: PointerEvent<HTMLDivElement>) {
         const target = e.target as HTMLElement
-        if (target.closest('.cd-inspector-tray, .cd-inspector-clickable-slot')) return
+        if (target.closest('.cd-inspector-tray, .cd-inspector-clickable-slot, .cd-inspector-close, .cd-inspector-error')) {
+            return
+        }
         e.currentTarget.setPointerCapture(e.pointerId)
         const startedOutside = !target.closest('.cd-inspector-3d')
         rotDragRef.current = {
@@ -240,7 +251,7 @@ export function CdCaseInspectorModal({
             const wasMoved = moved
             cleanup()
             if (!wasMoved) {
-                handlePlaySticker(sticker, sticker.id)
+                playStickerAudio(sticker, `tray:${sticker.id}`)
                 return
             }
             if (onAttachSticker && isOutsideTray(ev.clientX, ev.clientY)) {
@@ -305,11 +316,11 @@ export function CdCaseInspectorModal({
             const wasMoved = moved
             cleanup()
             if (!wasMoved) {
-                handlePlaySticker(reaction, reaction.id)
+                playStickerAudio(reaction, `reaction:${reaction.id}`)
                 return
             }
             if (canDragRemove && isOutsideCase(ev.clientX, ev.clientY)) {
-                void onRemoveMySticker!()
+                void handleRemoveMine()
             }
         }
 
@@ -327,6 +338,7 @@ export function CdCaseInspectorModal({
             const speaker = reaction.speakerIds[0] ? people[reaction.speakerIds[0]] : undefined
             const slot = reaction.slotIndex % 6
             const isBeingDragged = draggingMineId === reaction.id
+            const reactionKey = `reaction:${reaction.id}`
             return (
                 <div
                     key={reaction.id}
@@ -348,9 +360,12 @@ export function CdCaseInspectorModal({
                         speaker={speaker}
                         size="sm"
                         isMine={reaction.isMine}
-                        playing={playingKey === reaction.id}
+                        playing={activeStickerKey === reactionKey}
                         interactive={true}
                         draggable={reaction.isMine && Boolean(onRemoveMySticker)}
+                        onClick={(e) => {
+                            if (!e.detail) playStickerAudio(reaction, reactionKey)
+                        }}
                     />
                 </div>
             )
@@ -364,6 +379,11 @@ export function CdCaseInspectorModal({
             <CdDisc room={room} people={people} meId={meId} size={90} spinning={false} />
         )
 
+    const emptyTrayHint =
+        myAttachedStickerId && roomStickers.length > 0
+            ? 'Your sticker is on the case — drag it off to remove'
+            : 'No stickers saved in this room yet'
+
     const modal = (
         <div
             className="cd-inspector-backdrop"
@@ -375,6 +395,15 @@ export function CdCaseInspectorModal({
             onPointerUp={handleBackdropPointerUp}
             onPointerCancel={handleBackdropPointerUp}
         >
+            <button
+                type="button"
+                className="cd-inspector-close"
+                aria-label="Close CD case inspector"
+                onClick={onClose}
+            >
+                ×
+            </button>
+
             <div className="cd-inspector-layout">
                 {/* Top: Enlarged exact-match 3D rotatable CD case */}
                 <div className="cd-inspector-viewport">
@@ -433,28 +462,42 @@ export function CdCaseInspectorModal({
                     </div>
                 </div>
 
+                {inspectorError && (
+                    <p className="cd-inspector-error" role="alert">
+                        {inspectorError}
+                    </p>
+                )}
+
                 {/* Bottom: Sleek Sticker Tray */}
                 <div ref={trayRef} className="cd-inspector-tray" aria-label="Sticker tray">
-                    {availableTrayStickers.map((sticker) => {
-                        const speaker = sticker.speakerIds[0] ? people[sticker.speakerIds[0]] : undefined
-                        return (
-                            <div
-                                key={sticker.id}
-                                className="cd-inspector-tray-item"
-                                onPointerDown={(e) => handleTrayPointerDown(e, sticker)}
-                            >
-                                <DieCutSticker
-                                    displayText={sticker.displayText}
-                                    type={sticker.type}
-                                    accentColor={sticker.accentColor}
-                                    speaker={speaker}
-                                    size="md"
-                                    playing={playingKey === sticker.id}
-                                    draggable={Boolean(onAttachSticker)}
-                                />
-                            </div>
-                        )
-                    })}
+                    {availableTrayStickers.length === 0 ? (
+                        <span className="cd-inspector-tray-empty">{emptyTrayHint}</span>
+                    ) : (
+                        availableTrayStickers.map((sticker) => {
+                            const speaker = sticker.speakerIds[0] ? people[sticker.speakerIds[0]] : undefined
+                            const trayKey = `tray:${sticker.id}`
+                            return (
+                                <div
+                                    key={sticker.id}
+                                    className="cd-inspector-tray-item"
+                                    onPointerDown={(e) => handleTrayPointerDown(e, sticker)}
+                                >
+                                    <DieCutSticker
+                                        displayText={sticker.displayText}
+                                        type={sticker.type}
+                                        accentColor={sticker.accentColor}
+                                        speaker={speaker}
+                                        size="md"
+                                        playing={activeStickerKey === trayKey}
+                                        draggable={Boolean(onAttachSticker)}
+                                        onClick={(e) => {
+                                            if (!e.detail) playStickerAudio(sticker, trayKey)
+                                        }}
+                                    />
+                                </div>
+                            )
+                        })
+                    )}
                 </div>
             </div>
 

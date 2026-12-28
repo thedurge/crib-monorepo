@@ -16,6 +16,7 @@ public class VoiceStickersTests : IDisposable
 {
     private readonly SqliteConnection _conn;
     private readonly CribDbContext _db;
+    private readonly FakeStorageHandler _storageHandler;
     private readonly SupabaseStorage _storage;
     private readonly AudioCutter _cutter;
 
@@ -36,7 +37,8 @@ public class VoiceStickersTests : IDisposable
             ["Supabase:Url"] = "https://test.supabase.co",
             ["Supabase:SecretKey"] = "test-secret-key"
         }).Build();
-        _storage = new SupabaseStorage(new HttpClient(new FakeStorageHandler()), cfg);
+        _storageHandler = new FakeStorageHandler();
+        _storage = new SupabaseStorage(new HttpClient(_storageHandler), cfg);
         _cutter = new AudioCutter(_storage, cfg, NullLogger<AudioCutter>.Instance);
     }
 
@@ -264,6 +266,7 @@ public class VoiceStickersTests : IDisposable
         clipsCtrl.ControllerContext = charlieCtrl.ControllerContext;
         var charlieClips = await clipsCtrl.GetMyClips(default);
         var sharedClip = Assert.Single(charlieClips);
+        Assert.NotNull(sharedClip.Reactions);
         var reaction = Assert.Single(sharedClip.Reactions);
         Assert.Equal(sticker.Id, reaction.StickerId);
         Assert.False(reaction.IsMine);
@@ -276,6 +279,299 @@ public class VoiceStickersTests : IDisposable
 
         var roomBStickers = await charlieCtrl.GetRoomStickers(roomB.Id, default);
         Assert.Contains(roomBStickers.Value!, s => s.Id == sticker.Id);
+    }
+
+    [Fact]
+    public async Task IndicScript_PreservesCombiningMarks_And_MatchesFallbackTranscriptAndSampleText()
+    {
+        Assert.Equal("चुप कर प्रशांत मुझे", PhraseNormalizer.Normalize("चुप कर। प्रशांत, मुझे।"));
+        Assert.Equal("போடா டேய் என்ன இது", PhraseNormalizer.Normalize("போடா டேய்! என்ன இது?"));
+
+        var (alice, _, _, roomA, _) = await SeedUsersAndRoomsAsync();
+
+        // Note 1 has native Devanagari WordTimestamps + Romanized AsSpoken.
+        // Note 2 has no WordTimestamps, native Devanagari Transcript, and Romanized AsSpoken (tests fallback prefers Transcript).
+        _db.VoiceNotes.AddRange(
+            new VoiceNote
+            {
+                Id = Guid.NewGuid(), RoomId = roomA.Id, SenderId = alice.Id,
+                AudioPath = "notes/hi1.webm", DurationSec = 4f, Status = VoiceNoteStatus.Done,
+                LanguageCode = "hi-IN",
+                Transcript = "चुप कर। प्रशांत, मुझे।",
+                AsSpoken = "Chup kar. Prashant, mujhe.",
+                Words =
+                [
+                    new WordTimestamp("चुप", 0.2, 0.5),
+                    new WordTimestamp("कर।", 0.5, 0.8),
+                    new WordTimestamp("प्रशांत,", 0.9, 1.4),
+                    new WordTimestamp("मुझे।", 1.4, 1.8)
+                ]
+            },
+            new VoiceNote
+            {
+                Id = Guid.NewGuid(), RoomId = roomA.Id, SenderId = alice.Id,
+                AudioPath = "notes/hi2.webm", DurationSec = 4f, Status = VoiceNoteStatus.Done,
+                LanguageCode = "hi-IN",
+                Transcript = "अरे चुप कर प्रशांत मुझे बोलने दे",
+                AsSpoken = "Are chup kar Prashant mujhe bolne de",
+                Words = null
+            }
+        );
+        await _db.SaveChangesAsync();
+
+        var candidates = PhraseNormalizer.ExtractRepeatedPhrases(await _db.VoiceNotes.ToListAsync());
+        var match = Assert.Single(candidates);
+        Assert.Equal("चुप कर प्रशांत मुझे", match.PhraseKey);
+        Assert.Equal(2, match.DistinctNoteCount);
+
+        // Also verify StickerDetectionService matches verdicts even if the LLM echoes SampleText (with punctuation) as phraseKey.
+        var echoSampleSarvam = new EchoSampleTextSarvamClient();
+        var detector = new StickerDetectionService(_db, echoSampleSarvam, _cutter, NullLogger<StickerDetectionService>.Instance);
+        var created = await detector.DetectForRoomAsync(roomA.Id);
+        var detectedSticker = Assert.Single(created);
+        Assert.Equal("चुप कर प्रशांत मुझे", detectedSticker.PhraseKey);
+    }
+
+    [Fact]
+    public void PhraseNormalizer_TokenBoundarySubsumption_DoesNotFalselySubsumeSubstringInsideUnrelatedWords()
+    {
+        var speakerId = Guid.NewGuid();
+        var roomId = Guid.NewGuid();
+
+        // Both notes contain "on net" AND "cartoon network" -> "cartoon network" contains substring "on net",
+        // so substring-based subsumption would have falsely dropped "on net"!
+        var notes = new List<VoiceNote>
+        {
+            new()
+            {
+                Id = Guid.NewGuid(), RoomId = roomId, SenderId = speakerId,
+                AudioPath = "notes/a.webm", DurationSec = 5f, Status = VoiceNoteStatus.Done,
+                Transcript = "watch cartoon network live on net",
+                CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-2)
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), RoomId = roomId, SenderId = speakerId,
+                AudioPath = "notes/b.webm", DurationSec = 5f, Status = VoiceNoteStatus.Done,
+                Transcript = "old cartoon network shows on net",
+                CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-1)
+            }
+        };
+
+        var candidates = PhraseNormalizer.ExtractRepeatedPhrases(notes);
+        Assert.Contains(candidates, c => c.PhraseKey == "cartoon network");
+        Assert.Contains(candidates, c => c.PhraseKey == "on net");
+        // Meanwhile, true whole-token sub-phrases of "cartoon network" would only exist if >1 token,
+        // so verify a 3-word phrase properly subsumes its 2-word whole-token sub-phrases:
+        var notes3 = new List<VoiceNote>
+        {
+            new()
+            {
+                Id = Guid.NewGuid(), RoomId = roomId, SenderId = speakerId,
+                AudioPath = "notes/c.webm", DurationSec = 4f, Status = VoiceNoteStatus.Done,
+                Transcript = "no way bro",
+                CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-2)
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), RoomId = roomId, SenderId = speakerId,
+                AudioPath = "notes/d.webm", DurationSec = 4f, Status = VoiceNoteStatus.Done,
+                Transcript = "no way bro",
+                CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-1)
+            }
+        };
+        var candidates3 = PhraseNormalizer.ExtractRepeatedPhrases(notes3);
+        var only = Assert.Single(candidates3);
+        Assert.Equal("no way bro", only.PhraseKey);
+    }
+
+    [Fact]
+    public async Task UpsertClipReaction_RejectsStickerFromRoomWhereClipIsNotPresent()
+    {
+        var (alice, bob, _, roomA, roomB) = await SeedUsersAndRoomsAsync();
+
+        // Clip exists ONLY in Room A (NOT saved/shared to Room B).
+        var session = new CallSession { Id = Guid.NewGuid(), RoomId = roomA.Id, Status = CallSessionStatus.Done };
+        var clipInRoomAOnly = new CallClip
+        {
+            Id = Guid.NewGuid(), SessionId = session.Id, RoomId = roomA.Id, Title = "Private Room A Memory",
+            SpeakerIds = [alice.Id, bob.Id]
+        };
+
+        // Sticker exists ONLY in Room B.
+        var stickerInRoomB = new Sticker
+        {
+            Id = Guid.NewGuid(), SourceRoomId = roomB.Id, PhraseKey = "room b joke",
+            DisplayText = "room b joke", Type = StickerType.Phrase, Status = StickerStatus.Approved,
+            AudioPath = "stickers/roomb.mp4", StartSec = 0, EndSec = 1, DurationSec = 1f,
+            Speakers = [new StickerSpeaker { UserId = bob.Id }],
+            SavedInRooms = [new RoomSavedSticker { RoomId = roomB.Id, SavedByUserId = bob.Id }]
+        };
+
+        _db.CallSessions.Add(session);
+        _db.CallClips.Add(clipInRoomAOnly);
+        _db.Stickers.Add(stickerInRoomB);
+        await _db.SaveChangesAsync();
+
+        // Bob is in BOTH Room A and Room B. Trying to attach Room B's sticker to Room A's unshared clip using request.RoomId = roomB.Id must fail with 404.
+        var bobCtrl = CreateController(bob.Id);
+        var leakAttempt = await bobCtrl.UpsertClipReaction(
+            clipInRoomAOnly.Id,
+            new UpsertReactionRequest(stickerInRoomB.Id, roomB.Id),
+            default);
+        Assert.IsType<NotFoundObjectResult>(leakAttempt.Result);
+        Assert.False(await _db.MemoryReactions.AnyAsync(r => r.ClipId == clipInRoomAOnly.Id));
+    }
+
+    [Fact]
+    public async Task UpsertNoteReaction_SideSwitching_SlotOverflowBalancing_And_DedicatedStorageCleanup()
+    {
+        var (alice, bob, _, roomA, _) = await SeedUsersAndRoomsAsync();
+
+        // Create 6 more members in Room A so 8 total users can react on the same side.
+        var extraUsers = Enumerable.Range(0, 6)
+            .Select(i => new Profile { Id = Guid.NewGuid(), DisplayName = $"Friend{i}" })
+            .ToList();
+        _db.Profiles.AddRange(extraUsers);
+        _db.RoomMembers.AddRange(extraUsers.Select(u => new RoomMember { RoomId = roomA.Id, UserId = u.Id }));
+
+        var note = new VoiceNote
+        {
+            Id = Guid.NewGuid(), RoomId = roomA.Id, SenderId = alice.Id,
+            AudioPath = "notes/ target.webm", DurationSec = 4f, Status = VoiceNoteStatus.Done
+        };
+        var cutSticker = new Sticker
+        {
+            Id = Guid.NewGuid(), SourceRoomId = roomA.Id, PhraseKey = "wild",
+            DisplayText = "wild!", Type = StickerType.Phrase, Status = StickerStatus.Approved,
+            AudioPath = "stickers/cut123.mp4", StartSec = 0, EndSec = 1.2, DurationSec = 1.2f,
+            Speakers = [new StickerSpeaker { UserId = alice.Id }],
+            SavedInRooms = [new RoomSavedSticker { RoomId = roomA.Id, SavedByUserId = alice.Id }]
+        };
+        _db.VoiceNotes.Add(note);
+        _db.Stickers.Add(cutSticker);
+        await _db.SaveChangesAsync();
+
+        // Alice reacts on front -> slot 0, switches to back -> slot 6, switches back to front -> slot 0.
+        var aliceCtrl = CreateController(alice.Id);
+        var rFront = (await aliceCtrl.UpsertNoteReaction(note.Id, new UpsertReactionRequest(cutSticker.Id, roomA.Id, "front"), default)).Value!;
+        Assert.Equal(0, rFront.SlotIndex);
+
+        var rBack = (await aliceCtrl.UpsertNoteReaction(note.Id, new UpsertReactionRequest(cutSticker.Id, roomA.Id, "back"), default)).Value!;
+        Assert.Equal(6, rBack.SlotIndex);
+
+        var rFrontAgain = (await aliceCtrl.UpsertNoteReaction(note.Id, new UpsertReactionRequest(cutSticker.Id, roomA.Id, "front"), default)).Value!;
+        Assert.Equal(0, rFrontAgain.SlotIndex);
+
+        // Fill remaining front slots 1..5 with Bob + 4 extra users.
+        var frontReactors = new[] { bob }.Concat(extraUsers.Take(4)).ToList();
+        var assignedFront = new List<int> { rFrontAgain.SlotIndex };
+        foreach (var u in frontReactors)
+        {
+            var ctrl = CreateController(u.Id);
+            var res = (await ctrl.UpsertNoteReaction(note.Id, new UpsertReactionRequest(cutSticker.Id, roomA.Id, "front"), default)).Value!;
+            assignedFront.Add(res.SlotIndex);
+        }
+        Assert.Equal([0, 1, 2, 3, 4, 5], assignedFront.OrderBy(x => x).ToArray());
+
+        // 7th and 8th reactors explicitly requesting "front" balance across least-used front slots (0, then 1) instead of colliding on the same slot!
+        var seventhCtrl = CreateController(extraUsers[4].Id);
+        var seventh = (await seventhCtrl.UpsertNoteReaction(note.Id, new UpsertReactionRequest(cutSticker.Id, roomA.Id, "front"), default)).Value!;
+        var eighthCtrl = CreateController(extraUsers[5].Id);
+        var eighth = (await eighthCtrl.UpsertNoteReaction(note.Id, new UpsertReactionRequest(cutSticker.Id, roomA.Id, "front"), default)).Value!;
+
+        Assert.InRange(seventh.SlotIndex, 0, 5);
+        Assert.InRange(eighth.SlotIndex, 0, 5);
+        Assert.NotEqual(seventh.SlotIndex, eighth.SlotIndex);
+
+        // Deleting dedicated cut sticker ("stickers/cut123.mp4") cleans up storage object; deleting shared note audio ("notes/...") does not.
+        _storageHandler.DeletedBodies.Clear();
+        Assert.IsType<NoContentResult>(await aliceCtrl.Delete(cutSticker.Id, default));
+        Assert.Single(_storageHandler.DeletedBodies, b => b.Contains("stickers/cut123.mp4", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task StickerJudge_HallucinatedCrossScriptPhraseKey_MatchesViaCandidateId_And_FuzzyDisplayTextFallback()
+    {
+        var (alice, _, _, roomA, roomB) = await SeedUsersAndRoomsAsync();
+
+        // Seed two identical Hindi notes in Room A (to test Id="c0" lookup) and Room B (to test Id=null fuzzy DisplayText/Jaccard fallback).
+        _db.RoomMembers.Add(new RoomMember { RoomId = roomB.Id, UserId = alice.Id });
+        foreach (var roomId in new[] { roomA.Id, roomB.Id })
+        {
+            _db.VoiceNotes.AddRange(
+                new VoiceNote
+                {
+                    Id = Guid.NewGuid(), RoomId = roomId, SenderId = alice.Id,
+                    AudioPath = $"notes/{roomId:N}_hi_a.webm", DurationSec = 4f, Status = VoiceNoteStatus.Done,
+                    LanguageCode = "hi-IN",
+                    Transcript = "चुप कर। प्रशांत, मुझे।",
+                    AsSpoken = "Chup kar. Prashant, mujhe.",
+                    Words =
+                    [
+                        new WordTimestamp("चुप", 0.2, 0.5),
+                        new WordTimestamp("कर।", 0.5, 0.8),
+                        new WordTimestamp("प्रशांत,", 0.9, 1.4),
+                        new WordTimestamp("मुझे।", 1.4, 1.8)
+                    ]
+                },
+                new VoiceNote
+                {
+                    Id = Guid.NewGuid(), RoomId = roomId, SenderId = alice.Id,
+                    AudioPath = $"notes/{roomId:N}_hi_b.webm", DurationSec = 4f, Status = VoiceNoteStatus.Done,
+                    LanguageCode = "hi-IN",
+                    Transcript = "चुप कर। प्रशांत, मुझे।",
+                    AsSpoken = "Chup kar. Prashant, mujhe.",
+                    Words =
+                    [
+                        new WordTimestamp("चुप", 0.3, 0.6),
+                        new WordTimestamp("कर।", 0.6, 0.9),
+                        new WordTimestamp("प्रशांत,", 1.0, 1.5),
+                        new WordTimestamp("मुझे।", 1.5, 1.9)
+                    ]
+                }
+            );
+        }
+        await _db.SaveChangesAsync();
+
+        // Case 1: sarvam-105b hallucinates Telugu "శా" inside Devanagari "प्रशांत" ("चुप कर प्रశాंत मुझे")
+        //         AND echoes back Id = "c0" (or "C0").
+        var byIdSarvam = new CustomVerdictSarvamClient(inputs =>
+        {
+            var c = Assert.Single(inputs);
+            Assert.Equal("c0", c.Id);
+            return
+            [
+                new StickerCandidateVerdict(
+                    PhraseKey: "चुप कर प्रశాंत मुझे",
+                    IsStickerWorthy: true,
+                    DisplayText: "चुप कर प्रशांत",
+                    Reason: "Fun, absurd phrase with high response rate",
+                    Id: "C0")
+            ];
+        });
+        var detectorById = new StickerDetectionService(_db, byIdSarvam, _cutter, NullLogger<StickerDetectionService>.Instance);
+        var createdA = await detectorById.DetectForRoomAsync(roomA.Id);
+        var stickerA = Assert.Single(createdA);
+        Assert.Equal("चुप कर प्रशांत मुझे", stickerA.PhraseKey);
+        Assert.Equal("चुप कर प्रशांत", stickerA.DisplayText);
+
+        // Case 2: LLM ALSO omits "id" (Id: null) while corrupting PhraseKey ("चुप कर प्रశాंत मुझे")
+        //         and returning shortened DisplayText ("चुप कर प्रशांत") -> matches via DisplayText whole-token containment / Jaccard >= 0.5!
+        var fuzzyFallbackSarvam = new CustomVerdictSarvamClient(_ =>
+        [
+            new StickerCandidateVerdict(
+                PhraseKey: "चुप कर प्रశాंत मुझे",
+                IsStickerWorthy: true,
+                DisplayText: "चुप कर प्रशांत",
+                Reason: "Fun, absurd phrase with high response rate",
+                Id: null)
+        ]);
+        var detectorFuzzy = new StickerDetectionService(_db, fuzzyFallbackSarvam, _cutter, NullLogger<StickerDetectionService>.Instance);
+        var createdB = await detectorFuzzy.DetectForRoomAsync(roomB.Id);
+        var stickerB = Assert.Single(createdB);
+        Assert.Equal("चुप कर प्रशांत मुझे", stickerB.PhraseKey);
+        Assert.Equal("चुप कर प्रशांत", stickerB.DisplayText);
     }
 
     private sealed class TestCribDbContext(DbContextOptions<CribDbContext> options) : CribDbContext(options)
@@ -298,14 +594,57 @@ public class VoiceStickersTests : IDisposable
 
     private sealed class FakeStorageHandler : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public List<string> DeletedBodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.Method == HttpMethod.Delete && request.Content is not null)
+            {
+                DeletedBodies.Add(await request.Content.ReadAsStringAsync(cancellationToken));
+            }
+
             var json = "[{\"path\":\"notes/1.webm\",\"signedURL\":\"/signed/1\"},{\"path\":\"notes/2.webm\",\"signedURL\":\"/signed/2\"},{\"path\":\"notes/del.webm\",\"signedURL\":\"/signed/del\"},{\"path\":\"notes/s.webm\",\"signedURL\":\"/signed/s\"}]";
-            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
                 Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
-            });
+            };
         }
+    }
+
+    private sealed class EchoSampleTextSarvamClient : ISarvamClient
+    {
+        public Task<List<StickerCandidateVerdict>> JudgeStickerCandidatesAsync(List<StickerCandidateInput> candidates, CancellationToken ct = default)
+            => Task.FromResult(
+                candidates.Select(c => new StickerCandidateVerdict(c.SampleText, true, c.SampleText, "hindi catchphrase")).ToList());
+
+        public Task<bool> IsSemanticallySimilarStickerAsync(string candidatePhrase, string candidateType, List<ExistingStickerSummary> existing, CancellationToken ct = default)
+            => Task.FromResult(false);
+
+        public Task<TranscribeResponse> TranscribeAsync(Stream audioStream, string fileName, string contentType, string? languageCode = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<BatchTranscribeResponse> TranscribeBatchAsync(Stream audioStream, string fileName, string contentType, string? languageCode = null, bool withDiarization = true, int? numSpeakers = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<TranslateResponse> TranslateAsync(TranslateRequest request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<string> RomanizeAsync(string text, string? languageCode, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<ClipSelectionResponse> SelectClipsAsync(ClipSelectionRequest request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<VibeTagResponse> TagVibeAsync(VibeTagRequest request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> inputs, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    }
+
+    private sealed class CustomVerdictSarvamClient(
+        Func<List<StickerCandidateInput>, List<StickerCandidateVerdict>> judge) : ISarvamClient
+    {
+        public Task<List<StickerCandidateVerdict>> JudgeStickerCandidatesAsync(List<StickerCandidateInput> candidates, CancellationToken ct = default)
+            => Task.FromResult(judge(candidates));
+
+        public Task<bool> IsSemanticallySimilarStickerAsync(string candidatePhrase, string candidateType, List<ExistingStickerSummary> existing, CancellationToken ct = default)
+            => Task.FromResult(false);
+
+        public Task<TranscribeResponse> TranscribeAsync(Stream audioStream, string fileName, string contentType, string? languageCode = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<BatchTranscribeResponse> TranscribeBatchAsync(Stream audioStream, string fileName, string contentType, string? languageCode = null, bool withDiarization = true, int? numSpeakers = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<TranslateResponse> TranslateAsync(TranslateRequest request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<string> RomanizeAsync(string text, string? languageCode, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<ClipSelectionResponse> SelectClipsAsync(ClipSelectionRequest request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<VibeTagResponse> TagVibeAsync(VibeTagRequest request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> inputs, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     }
 
     private sealed class FakeSarvamClient(bool approveAll, HashSet<string> similarPhrases) : ISarvamClient

@@ -57,7 +57,7 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
             .AsNoTracking()
             .Include(r => r.Sticker).ThenInclude(s => s.Speakers)
             .Include(r => r.Sticker).ThenInclude(s => s.SavedInRooms)
-            .Where(r => noteIds.Contains(r.NoteId))
+            .Where(r => noteIds.Contains(r.NoteId) && r.Sticker.Status == StickerStatus.Approved)
             .OrderBy(r => r.SlotIndex)
             .ThenBy(r => r.CreatedAt)
             .ToListAsync(ct);
@@ -139,7 +139,7 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
             .AsNoTracking()
             .Include(r => r.Sticker).ThenInclude(s => s.Speakers)
             .Include(r => r.Sticker).ThenInclude(s => s.SavedInRooms)
-            .Where(r => noteIds.Contains(r.NoteId))
+            .Where(r => noteIds.Contains(r.NoteId) && r.Sticker.Status == StickerStatus.Approved)
             .OrderBy(r => r.SlotIndex)
             .ThenBy(r => r.CreatedAt)
             .ToListAsync(ct);

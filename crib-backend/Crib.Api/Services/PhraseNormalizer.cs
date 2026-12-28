@@ -38,7 +38,7 @@ public static partial class PhraseNormalizer
         "so", "just", "like", "um", "uh", "hmm", "yeah", "yes", "no", "ok", "okay"
     };
 
-    [GeneratedRegex(@"[^\p{L}\p{N}\s]+", RegexOptions.Compiled)]
+    [GeneratedRegex(@"[^\p{L}\p{M}\p{N}\s]+", RegexOptions.Compiled)]
     private static partial Regex PunctuationRegex();
 
     [GeneratedRegex(@"\s+", RegexOptions.Compiled)]
@@ -195,8 +195,9 @@ public static partial class PhraseNormalizer
         var kept = new List<RepeatedPhraseCandidate>();
         foreach (var candidate in ordered)
         {
+            var paddedCandidate = $" {candidate.PhraseKey} ";
             var isSubsumed = kept.Any(longer =>
-                longer.PhraseKey.Contains(candidate.PhraseKey, StringComparison.Ordinal) &&
+                $" {longer.PhraseKey} ".Contains(paddedCandidate, StringComparison.Ordinal) &&
                 longer.DistinctNoteCount >= candidate.DistinctNoteCount &&
                 candidate.NoteIds.IsSubsetOf(longer.NoteIds));
 
@@ -271,7 +272,7 @@ public static partial class PhraseNormalizer
             if (result.Count > 0) return result;
         }
 
-        var fallbackText = !string.IsNullOrWhiteSpace(note.AsSpoken) ? note.AsSpoken : note.Transcript;
+        var fallbackText = !string.IsNullOrWhiteSpace(note.Transcript) ? note.Transcript : note.AsSpoken;
         if (string.IsNullOrWhiteSpace(fallbackText)) return result;
 
         var rawWords = fallbackText.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);

@@ -58,13 +58,15 @@ public sealed record StickerCandidateInput(
     string SampleText,
     int Occurrences,
     int ElicitedResponses,
-    List<string> ResponseSnippets);
+    List<string> ResponseSnippets,
+    string? Id = null);
 
 public sealed record StickerCandidateVerdict(
     string PhraseKey,
     bool IsStickerWorthy,
     string DisplayText,
-    string? Reason);
+    string? Reason,
+    string? Id = null);
 
 public sealed record ExistingStickerSummary(
     string PhraseKey,

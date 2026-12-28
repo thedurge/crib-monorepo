@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { MouseEvent, PointerEvent, ReactNode } from 'react'
+import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
 import { dayLabel, timeOfDay } from '../../lib/format'
 import type { Person, ReactionSticker, Room } from '../../types'
 import { DieCutSticker } from '../stickers/DieCutSticker'
@@ -58,6 +58,7 @@ export function CdCase(props: CdCaseProps) {
     const slotRef = useRef<HTMLSpanElement | null>(null)
     const longPressTimerRef = useRef<number | null>(null)
     const longPressTriggeredRef = useRef(false)
+    const pointerStartRef = useRef<{ pointerId: number; x: number; y: number } | null>(null)
 
     useEffect(() => {
         return () => {
@@ -72,6 +73,7 @@ export function CdCase(props: CdCaseProps) {
             window.clearTimeout(longPressTimerRef.current)
             longPressTimerRef.current = null
         }
+        pointerStartRef.current = null
     }
 
     function handlePointerDown(e: PointerEvent<HTMLButtonElement>) {
@@ -79,11 +81,35 @@ export function CdCase(props: CdCaseProps) {
         if (e.pointerType === 'mouse' && e.button !== 0) return
         longPressTriggeredRef.current = false
         clearLongPress()
+        pointerStartRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
         longPressTimerRef.current = window.setTimeout(() => {
             longPressTriggeredRef.current = true
             longPressTimerRef.current = null
+            pointerStartRef.current = null
             onLongPress()
         }, 400)
+    }
+
+    function handlePointerMove(e: PointerEvent<HTMLButtonElement>) {
+        const start = pointerStartRef.current
+        if (!start || start.pointerId !== e.pointerId) return
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
+            clearLongPress()
+        }
+    }
+
+    function handleContextMenu(e: MouseEvent<HTMLButtonElement>) {
+        if (longPressTriggeredRef.current || longPressTimerRef.current !== null) {
+            e.preventDefault()
+        }
+    }
+
+    function handleKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
+        if (onLongPress && e.shiftKey && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault()
+            clearLongPress()
+            onLongPress()
+        }
     }
 
     function handleClick(e: MouseEvent<HTMLButtonElement>) {
@@ -91,6 +117,13 @@ export function CdCase(props: CdCaseProps) {
             longPressTriggeredRef.current = false
             e.preventDefault()
             e.stopPropagation()
+            return
+        }
+        if (e.shiftKey && onLongPress) {
+            e.preventDefault()
+            e.stopPropagation()
+            clearLongPress()
+            onLongPress()
             return
         }
         onClick?.(e)
@@ -147,7 +180,10 @@ export function CdCase(props: CdCaseProps) {
                 type="button"
                 className={`cd-case ${active ? 'is-active' : ''} ${returning ? 'is-returning' : ''} ${playing ? 'is-playing' : ''}`}
                 onClick={handleClick}
+                onKeyDown={handleKeyDown}
+                onContextMenu={handleContextMenu}
                 onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
                 onPointerUp={clearLongPress}
                 onPointerLeave={clearLongPress}
                 onPointerCancel={clearLongPress}

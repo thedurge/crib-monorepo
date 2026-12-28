@@ -101,14 +101,21 @@ public class StickerDetectionService(
 
             if (freshCandidates.Count == 0) continue;
 
-            var judgeInputs = freshCandidates
-                .Select(c => new StickerCandidateInput(
+            var candidateById = new Dictionary<string, RepeatedPhraseCandidate>(StringComparer.OrdinalIgnoreCase);
+            var judgeInputs = new List<StickerCandidateInput>(freshCandidates.Count);
+            for (var idx = 0; idx < freshCandidates.Count; idx++)
+            {
+                var c = freshCandidates[idx];
+                var id = $"c{idx}";
+                candidateById[id] = c;
+                judgeInputs.Add(new StickerCandidateInput(
                     PhraseKey: c.PhraseKey,
                     SampleText: c.SampleText,
                     Occurrences: c.DistinctNoteCount,
                     ElicitedResponses: c.ElicitedResponseCount,
-                    ResponseSnippets: c.ResponseSnippets))
-                .ToList();
+                    ResponseSnippets: c.ResponseSnippets,
+                    Id: id));
+            }
 
             List<StickerCandidateVerdict> verdicts;
             try
@@ -125,11 +132,27 @@ public class StickerDetectionService(
                 continue;
             }
 
-            var candidateByKey = freshCandidates.ToDictionary(c => c.PhraseKey, StringComparer.Ordinal);
+            var candidateByKey = new Dictionary<string, RepeatedPhraseCandidate>(StringComparer.Ordinal);
+            foreach (var c in freshCandidates)
+            {
+                candidateByKey[c.PhraseKey] = c;
+                var sampleNorm = PhraseNormalizer.Normalize(c.SampleText);
+                if (!string.IsNullOrEmpty(sampleNorm))
+                {
+                    candidateByKey.TryAdd(sampleNorm, c);
+                }
+            }
+
+            var matchedKeys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var verdict in verdicts.Where(v => v.IsStickerWorthy))
             {
-                var key = PhraseNormalizer.Normalize(verdict.PhraseKey);
-                if (!candidateByKey.TryGetValue(key, out var candidate)) continue;
+                var candidate = MatchVerdictToCandidate(verdict, candidateById, candidateByKey, freshCandidates);
+                if (candidate is null)
+                {
+                    continue;
+                }
+
+                if (!matchedKeys.Add(candidate.PhraseKey)) continue;
 
                 var isSimilar = await sarvam.IsSemanticallySimilarStickerAsync(
                     candidate.SampleText,
@@ -147,7 +170,9 @@ public class StickerDetectionService(
                     candidate.BestTake.EndSec,
                     ct);
 
-                var displayText = string.IsNullOrWhiteSpace(verdict.DisplayText)
+                var displayText = string.IsNullOrWhiteSpace(verdict.DisplayText) ||
+                                  string.Equals(verdict.DisplayText, verdict.PhraseKey, StringComparison.Ordinal) &&
+                                  !string.Equals(PhraseNormalizer.Normalize(verdict.PhraseKey), candidate.PhraseKey, StringComparison.Ordinal)
                     ? candidate.SampleText
                     : verdict.DisplayText.Trim();
                 if (displayText.Length > 120) displayText = displayText[..120].TrimEnd();
@@ -262,6 +287,72 @@ public class StickerDetectionService(
             }
             list.Add(new ExistingStickerSummary(sticker.PhraseKey, sticker.DisplayText, sticker.Type, sticker.Status));
         }
+    }
+
+    private static RepeatedPhraseCandidate? MatchVerdictToCandidate(
+        StickerCandidateVerdict verdict,
+        Dictionary<string, RepeatedPhraseCandidate> candidateById,
+        Dictionary<string, RepeatedPhraseCandidate> candidateByKey,
+        List<RepeatedPhraseCandidate> freshCandidates)
+    {
+        // 1. Primary deterministic lookup by short candidate ID (e.g. "c0", "c1").
+        if (!string.IsNullOrWhiteSpace(verdict.Id) &&
+            candidateById.TryGetValue(verdict.Id.Trim(), out var byId))
+        {
+            return byId;
+        }
+
+        // 2. Exact normalized PhraseKey / SampleText lookup.
+        var keyNorm = PhraseNormalizer.Normalize(verdict.PhraseKey);
+        if (keyNorm.Length > 0 && candidateByKey.TryGetValue(keyNorm, out var byKey))
+        {
+            return byKey;
+        }
+
+        var displayNorm = PhraseNormalizer.Normalize(verdict.DisplayText);
+        if (displayNorm.Length > 0 && candidateByKey.TryGetValue(displayNorm, out var byDisplay))
+        {
+            return byDisplay;
+        }
+
+        // 3. Whole-token containment or Jaccard similarity (>= 0.5) fallback when LLM omits Id
+        //    and slightly mutates a character in PhraseKey or shortens DisplayText.
+        RepeatedPhraseCandidate? best = null;
+        var bestScore = 0.0;
+
+        foreach (var candidate in freshCandidates)
+        {
+            var score = Math.Max(
+                ScoreFuzzyCandidateMatch(keyNorm, candidate.PhraseKey),
+                ScoreFuzzyCandidateMatch(displayNorm, candidate.PhraseKey));
+
+            if (score >= 0.5 && score > bestScore)
+            {
+                bestScore = score;
+                best = candidate;
+            }
+        }
+
+        return best;
+    }
+
+    private static double ScoreFuzzyCandidateMatch(string verdictNorm, string candidateKey)
+    {
+        if (string.IsNullOrEmpty(verdictNorm) || string.IsNullOrEmpty(candidateKey)) return 0.0;
+
+        var jaccard = PhraseNormalizer.JaccardSimilarity(verdictNorm, candidateKey);
+        var paddedCandidate = $" {candidateKey} ";
+        var paddedVerdict = $" {verdictNorm} ";
+
+        if (paddedCandidate.Contains(paddedVerdict, StringComparison.Ordinal) ||
+            paddedVerdict.Contains(paddedCandidate, StringComparison.Ordinal))
+        {
+            var tokenCountRatio = (double)Math.Min(verdictNorm.Length, candidateKey.Length) /
+                                  Math.Max(verdictNorm.Length, candidateKey.Length);
+            return Math.Max(jaccard, 0.5 + 0.5 * tokenCountRatio);
+        }
+
+        return jaccard;
     }
 
     private static double ScoreLaughDuration(double durationSec) =>

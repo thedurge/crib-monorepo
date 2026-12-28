@@ -798,9 +798,10 @@ public sealed class SarvamClient : ISarvamClient
             You are given repeated phrases spoken by one person across multiple voice notes, along with how often other people responded right after.
             Decide which phrases have real character / personality, are fun repeatable catchphrases or inside jokes, and often elicit a response from friends.
             Reject generic filler ("I don't know", "let me check", "one second", "what are you doing").
+            For each candidate, always echo back its exact input "id" (e.g. "c0") and "phraseKey".
             For each approved phrase, write a short, punchy displayText (max 40 characters, no surrounding quotes).
             Respond with STRICT JSON ONLY (no markdown, no explanation):
-            {"verdicts":[{"phraseKey":"exact input phraseKey","isStickerWorthy":true,"displayText":"Short Punchy Text","reason":"brief reason"}]}
+            {"verdicts":[{"id":"c0","phraseKey":"exact input phraseKey","isStickerWorthy":true,"displayText":"Short Punchy Text","reason":"brief reason"}]}
             """;
 
         var payload = new
@@ -837,10 +838,11 @@ public sealed class SarvamClient : ISarvamClient
         var cleaned = StripCodeFences(content);
         var parsed = JsonSerializer.Deserialize<StickerJudgeLlmEnvelope>(cleaned, JsonOptions);
         return (parsed?.Verdicts ?? [])
-            .Where(v => !string.IsNullOrWhiteSpace(v.PhraseKey))
+            .Where(v => !string.IsNullOrWhiteSpace(v.Id) || !string.IsNullOrWhiteSpace(v.PhraseKey) || !string.IsNullOrWhiteSpace(v.DisplayText))
             .Select(v => v with
             {
-                DisplayText = SanitizeStickerDisplayText(v.DisplayText, v.PhraseKey)
+                PhraseKey = v.PhraseKey ?? string.Empty,
+                DisplayText = SanitizeStickerDisplayText(v.DisplayText, v.PhraseKey ?? string.Empty)
             })
             .ToList();
     }

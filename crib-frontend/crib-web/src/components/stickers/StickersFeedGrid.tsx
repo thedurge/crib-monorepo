@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { playStickerAudio } from '../../lib/stickers'
+import { useEffect, useState } from 'react'
+import { errorMessage } from '../../lib/api'
+import { playStickerAudio, useActiveStickerKey } from '../../lib/stickers'
 import type { Person, Room, Sticker } from '../../types'
 import { DieCutSticker } from './DieCutSticker'
 import './stickers.css'
@@ -23,8 +24,33 @@ export function StickersFeedGrid({
     onReject,
     onDelete,
 }: StickersFeedGridProps) {
+    const activeStickerKey = useActiveStickerKey()
     const [openPickerId, setOpenPickerId] = useState<string | null>(null)
     const [busyId, setBusyId] = useState<string | null>(null)
+    const [error, setError] = useState<string | null>(null)
+
+    useEffect(() => {
+        if (!openPickerId) return
+
+        const onPointerDown = (e: globalThis.PointerEvent) => {
+            if (!(e.target instanceof Element) || !e.target.closest('.memory-save-wrap')) {
+                setOpenPickerId(null)
+            }
+        }
+
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setOpenPickerId(null)
+            }
+        }
+
+        document.addEventListener('pointerdown', onPointerDown)
+        window.addEventListener('keydown', onKeyDown)
+        return () => {
+            document.removeEventListener('pointerdown', onPointerDown)
+            window.removeEventListener('keydown', onKeyDown)
+        }
+    }, [openPickerId])
 
     if (stickers.length === 0) {
         return (
@@ -32,6 +58,11 @@ export function StickersFeedGrid({
                 <div className="stickers-section-head">
                     <h2 className="stickers-section-title">This week&apos;s stickers</h2>
                 </div>
+                {error && (
+                    <p className="stickers-inline-error error" role="alert">
+                        {error}
+                    </p>
+                )}
                 <p className="memories-feed-empty">
                     No voice stickers yet. Catchphrases and laughs from your rooms will drop here each week.
                 </p>
@@ -41,10 +72,37 @@ export function StickersFeedGrid({
 
     async function handleToggleRoom(sticker: Sticker, roomId: string) {
         setBusyId(sticker.id)
+        setError(null)
         try {
             const isSaved = sticker.savedToRoomIds.includes(roomId)
             if (isSaved) await onUnsaveFromRoom(sticker.id, roomId)
             else await onSaveToRoom(sticker.id, roomId)
+        } catch (err) {
+            setError(errorMessage(err))
+        } finally {
+            setBusyId(null)
+        }
+    }
+
+    async function handleReject(stickerId: string) {
+        setBusyId(stickerId)
+        setError(null)
+        try {
+            await onReject(stickerId)
+        } catch (err) {
+            setError(errorMessage(err))
+        } finally {
+            setBusyId(null)
+        }
+    }
+
+    async function handleDelete(stickerId: string) {
+        setBusyId(stickerId)
+        setError(null)
+        try {
+            await onDelete(stickerId)
+        } catch (err) {
+            setError(errorMessage(err))
         } finally {
             setBusyId(null)
         }
@@ -58,6 +116,12 @@ export function StickersFeedGrid({
                     Tap any sticker to hear it &middot; Save to a room to stick on CDs
                 </span>
             </div>
+
+            {error && (
+                <p className="stickers-inline-error error" role="alert">
+                    {error}
+                </p>
+            )}
 
             <div className="stickers-grid">
                 {stickers.map((sticker) => {
@@ -78,7 +142,8 @@ export function StickersFeedGrid({
                                 accentColor={sticker.accentColor}
                                 speaker={speaker}
                                 size="md"
-                                onClick={() => playStickerAudio(sticker)}
+                                playing={activeStickerKey === sticker.id}
+                                onClick={() => playStickerAudio(sticker, sticker.id)}
                             />
 
                             <div className="sticker-card-actions">
@@ -159,7 +224,7 @@ export function StickersFeedGrid({
                                         type="button"
                                         className="sticker-danger-btn"
                                         disabled={isBusy}
-                                        onClick={() => void onReject(sticker.id)}
+                                        onClick={() => void handleReject(sticker.id)}
                                     >
                                         Reject
                                     </button>
@@ -170,7 +235,7 @@ export function StickersFeedGrid({
                                         type="button"
                                         className="sticker-danger-btn"
                                         disabled={isBusy}
-                                        onClick={() => void onDelete(sticker.id)}
+                                        onClick={() => void handleDelete(sticker.id)}
                                     >
                                         Delete
                                     </button>

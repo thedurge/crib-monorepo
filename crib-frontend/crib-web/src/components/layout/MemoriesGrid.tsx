@@ -100,7 +100,9 @@ export function MemoriesGrid({
                     const isSavedAnywhere = savedRoomIds.length > 0
                     const isPickerOpen = openPickerMemoryId === memory.id
                     const isActive = activeMemoryId === memory.id
-                    const sourceRoom = roomById[memory.roomId]
+                    const sourceRoom =
+                        roomById[memory.roomId] ??
+                        savedRoomIds.map((id) => roomById[id]).find(Boolean)
 
                     return (
                         <div key={memory.id} className="memories-grid-cell">

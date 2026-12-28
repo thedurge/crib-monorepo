@@ -303,6 +303,7 @@ export async function leaveRoom(roomId: string): Promise<void> {
         await api<undefined>(`/api/rooms/${roomId}/leave`, { method: 'POST' })
     }
     const { [roomId]: _removed, ...restPagination } = state.roomPagination
+    const { [roomId]: _rs, ...restStickers } = state.roomStickers
     const notes = state.notes.filter((note) => note.roomId !== roomId)
     set({
         rooms: state.rooms.filter((room) => room.id !== roomId),
@@ -310,6 +311,12 @@ export async function leaveRoom(roomId: string): Promise<void> {
         unheard: unreadIn(notes),
         memories: state.memories.filter((memory) => memory.roomId !== roomId),
         roomPagination: restPagination,
+        roomStickers: restStickers,
+        stickerFeed: state.stickerFeed.map((sticker) =>
+            sticker.savedToRoomIds.includes(roomId)
+                ? { ...sticker, savedToRoomIds: sticker.savedToRoomIds.filter((id) => id !== roomId) }
+                : sticker,
+        ),
     })
 }
 
@@ -725,49 +732,7 @@ export async function loadRoomStickers(roomId: string) {
     }
 }
 
-export async function saveStickerToRoomAction(stickerId: string, roomId: string) {
-    if (state.demo) return
-    const updated = await saveStickerToRoom(stickerId, roomId)
-    const nextFeed = state.stickerFeed.map((s) => (s.id === stickerId ? updated : s))
-    const currentRoom = state.roomStickers[roomId] ?? []
-    const nextRoom = currentRoom.some((s) => s.id === updated.id)
-        ? currentRoom.map((s) => (s.id === updated.id ? updated : s))
-        : [updated, ...currentRoom]
-    set({
-        stickerFeed: nextFeed,
-        roomStickers: { ...state.roomStickers, [roomId]: nextRoom },
-    })
-}
-
-export async function unsaveStickerFromRoomAction(stickerId: string, roomId: string) {
-    if (state.demo) return
-    await unsaveStickerFromRoom(stickerId, roomId)
-    const nextFeed = state.stickerFeed.map((s) =>
-        s.id === stickerId
-            ? { ...s, savedToRoomIds: s.savedToRoomIds.filter((id) => id !== roomId) }
-            : s,
-    )
-    const currentRoom = state.roomStickers[roomId] ?? []
-    set({
-        stickerFeed: nextFeed,
-        roomStickers: {
-            ...state.roomStickers,
-            [roomId]: currentRoom.filter((s) => s.id !== stickerId),
-        },
-    })
-}
-
-export async function rejectStickerAction(stickerId: string) {
-    if (state.demo) return
-    await rejectSticker(stickerId)
-    set({
-        stickerFeed: state.stickerFeed.filter((s) => s.id !== stickerId),
-    })
-}
-
-export async function deleteStickerAction(stickerId: string) {
-    if (state.demo) return
-    await deleteSticker(stickerId)
+function purgeStickerFromState(stickerId: string) {
     const nextRoomStickers: Record<string, Sticker[]> = {}
     for (const [rId, list] of Object.entries(state.roomStickers)) {
         nextRoomStickers[rId] = list.filter((s) => s.id !== stickerId)
@@ -784,6 +749,88 @@ export async function deleteStickerAction(stickerId: string) {
             stickerReactions: m.stickerReactions?.filter((r) => r.stickerId !== stickerId),
         })),
     })
+}
+
+export async function saveStickerToRoomAction(stickerId: string, roomId: string) {
+    let updated: Sticker
+    if (state.demo) {
+        const existing =
+            state.stickerFeed.find((s) => s.id === stickerId) ??
+            Object.values(state.roomStickers)
+                .flat()
+                .find((s) => s.id === stickerId)
+        if (!existing) return
+        const nextRoomIds = existing.savedToRoomIds.includes(roomId)
+            ? existing.savedToRoomIds
+            : [...existing.savedToRoomIds, roomId]
+        updated = {
+            ...existing,
+            status: existing.status === 'pending' ? 'approved' : existing.status,
+            approvedAt:
+                existing.status === 'pending'
+                    ? (existing.approvedAt ?? new Date().toISOString())
+                    : existing.approvedAt,
+            savedToRoomIds: nextRoomIds,
+        }
+    } else {
+        updated = await saveStickerToRoom(stickerId, roomId)
+    }
+
+    const nextFeed = state.stickerFeed.map((s) => (s.id === stickerId ? updated : s))
+    const nextRoomStickers: Record<string, Sticker[]> = {}
+    for (const [rId, list] of Object.entries(state.roomStickers)) {
+        nextRoomStickers[rId] = list.map((s) => (s.id === updated.id ? updated : s))
+    }
+    const currentRoom = nextRoomStickers[roomId] ?? []
+    nextRoomStickers[roomId] = currentRoom.some((s) => s.id === updated.id)
+        ? currentRoom.map((s) => (s.id === updated.id ? updated : s))
+        : [updated, ...currentRoom]
+
+    set({
+        stickerFeed: nextFeed,
+        roomStickers: nextRoomStickers,
+    })
+}
+
+export async function unsaveStickerFromRoomAction(stickerId: string, roomId: string) {
+    if (!state.demo) {
+        await unsaveStickerFromRoom(stickerId, roomId)
+    }
+    const nextFeed = state.stickerFeed.map((s) =>
+        s.id === stickerId
+            ? { ...s, savedToRoomIds: s.savedToRoomIds.filter((id) => id !== roomId) }
+            : s,
+    )
+    const nextRoomStickers: Record<string, Sticker[]> = {}
+    for (const [rId, list] of Object.entries(state.roomStickers)) {
+        if (rId === roomId) {
+            nextRoomStickers[rId] = list.filter((s) => s.id !== stickerId)
+        } else {
+            nextRoomStickers[rId] = list.map((s) =>
+                s.id === stickerId
+                    ? { ...s, savedToRoomIds: s.savedToRoomIds.filter((id) => id !== roomId) }
+                    : s,
+            )
+        }
+    }
+    set({
+        stickerFeed: nextFeed,
+        roomStickers: nextRoomStickers,
+    })
+}
+
+export async function rejectStickerAction(stickerId: string) {
+    if (!state.demo) {
+        await rejectSticker(stickerId)
+    }
+    purgeStickerFromState(stickerId)
+}
+
+export async function deleteStickerAction(stickerId: string) {
+    if (!state.demo) {
+        await deleteSticker(stickerId)
+    }
+    purgeStickerFromState(stickerId)
 }
 
 function upsertReaction(list: ReactionSticker[] | undefined, reaction: ReactionSticker): ReactionSticker[] {
