@@ -36,9 +36,11 @@ public record CallClipDto(
     Guid Id, Guid SessionId, Guid RoomId, string Title, string Reason, string Vibe,
     string HighlightType, double Score, double StartSec, double EndSec,
     Guid[] SpeakerIds, DateTimeOffset CreatedAt, List<CallClipSegmentDto> Segments,
-    List<Guid> SavedToRoomIds);
+    List<Guid> SavedToRoomIds,
+    List<ReactionStickerDto>? Reactions = null);
 
 public record StartNoteRequest(string ContentType, float DurationSec, float[] Peaks, Guid? ReplyToId);
+public record CompleteNoteRequest(List<AudioEvent>? AudioEvents = null);
 public record ReadNotesRequest(Guid LastNoteId);
 public record NoteUploadDto(Guid Id, string Path, string Token);
 public record NoteTranslationDto(string Text);
@@ -47,5 +49,42 @@ public record VoiceNoteDto(
     string? AudioUrl, Guid? ReplyToId, string Status,
     string? LanguageCode, string? Transcript, string? AsSpoken, Dictionary<string, string> Translations,
     bool IsHeard,
-    List<WordTimestamp>? Words = null);
+    List<WordTimestamp>? Words = null,
+    List<ReactionStickerDto>? Reactions = null);
 public record PaginatedNotesDto(List<VoiceNoteDto> Items, bool HasMore, DateTimeOffset? NextBefore);
+
+public record StickerDto(
+    Guid Id,
+    Guid SourceRoomId,
+    string PhraseKey,
+    string DisplayText,
+    string Type,
+    string Status,
+    string? AudioUrl,
+    double StartSec,
+    double EndSec,
+    float DurationSec,
+    string? AccentColor,
+    List<Guid> SpeakerIds,
+    List<Guid> SavedToRoomIds,
+    bool CanRejectOrDelete,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ApprovedAt);
+
+public record ReactionStickerDto(
+    Guid Id,
+    Guid StickerId,
+    Guid RoomId,
+    int SlotIndex,
+    bool IsMine,
+    bool CanSave,
+    string DisplayText,
+    string Type,
+    List<Guid> SpeakerIds,
+    string? AudioUrl,
+    double StartSec,
+    double EndSec,
+    float DurationSec,
+    string? AccentColor);
+
+public record UpsertReactionRequest(Guid StickerId, Guid RoomId, string? Side = null);

@@ -1,6 +1,6 @@
 import { api } from './api'
 import { supabase } from './supabase'
-import type { Memory } from '../types'
+import type { Memory, ReactionSticker } from '../types'
 
 const BUCKET = 'voice-notes'
 
@@ -70,6 +70,7 @@ type ApiClip = {
     createdAt: string
     segments: ApiClipSegment[]
     savedToRoomIds?: string[]
+    reactions?: ReactionSticker[]
 }
 
 export async function fetchCallClips(): Promise<Memory[]> {
@@ -84,6 +85,7 @@ export async function fetchCallClips(): Promise<Memory[]> {
         createdAt: new Date(clip.createdAt).toISOString(),
         speakerIds: clip.speakerIds,
         savedToRoomIds: clip.savedToRoomIds ?? [],
+        stickerReactions: clip.reactions ?? [],
         segments: clip.segments.map((seg) => ({
             id: seg.id,
             roomId: clip.roomId,

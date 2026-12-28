@@ -39,14 +39,33 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
             .Take(50)
             .ToListAsync(ct);
 
+        var clipIds = clips.Select(c => c.Id).ToList();
+        var reactions = await db.MemoryReactions
+            .AsNoTracking()
+            .Include(r => r.Sticker).ThenInclude(s => s.Speakers)
+            .Include(r => r.Sticker).ThenInclude(s => s.SavedInRooms)
+            .Where(r => clipIds.Contains(r.ClipId) && r.Sticker.Status == StickerStatus.Approved)
+            .OrderBy(r => r.SlotIndex)
+            .ThenBy(r => r.CreatedAt)
+            .ToListAsync(ct);
+
         var paths = clips
             .SelectMany(c => c.Segments.Select(s => s.AudioPath))
+            .Concat(reactions.Select(r => r.Sticker.AudioPath))
+            .Where(p => !string.IsNullOrWhiteSpace(p))
             .Distinct()
             .ToList();
 
         var links = paths.Count > 0
             ? await storage.CreateLinksAsync(paths, LinkLifetime, ct)
             : new Dictionary<string, string>();
+
+        var reactionsByClip = reactions
+            .GroupBy(r => r.ClipId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(r => StickersController.ToReactionDto(
+                    r.Id, r.RoomId, r.SlotIndex, r.UserId, r.Sticker, links, userId, myRoomSet)).ToList());
 
         return [.. clips.Select(c => new CallClipDto(
             c.Id, c.SessionId, c.RoomId, c.Title, c.Reason, c.Vibe,
@@ -55,7 +74,8 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
             [.. c.Segments.Select(s => new CallClipSegmentDto(
                 s.Id, s.SenderId, links.GetValueOrDefault(s.AudioPath),
                 s.StartSec, s.EndSec, s.DurationSec, s.Peaks, s.LanguageCode, s.AsSpoken, s.Translations))],
-            [.. c.SavedInRooms.Where(s => myRoomSet.Contains(s.RoomId)).Select(s => s.RoomId)]
+            [.. c.SavedInRooms.Where(s => myRoomSet.Contains(s.RoomId)).Select(s => s.RoomId)],
+            reactionsByClip.GetValueOrDefault(c.Id) ?? []
         ))];
     }
 
@@ -127,7 +147,7 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
             clip.Room.Members.Any(m => m.UserId == userId) ||
             clip.SavedInRooms.Any(s => s.Room.Members.Any(m => m.UserId == userId)));
 
-        if (!canAccess)
+        if (clip is null || !canAccess)
             return NotFound(new { message = "Clip not found." });
 
         var idx = clip.Segments.FindIndex(s => s.Id == segmentId);
@@ -172,7 +192,7 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
             clip.Room.Members.Any(m => m.UserId == userId) ||
             clip.SavedInRooms.Any(s => s.Room.Members.Any(m => m.UserId == userId)));
 
-        if (!canAccess)
+        if (clip is null || !canAccess)
             return NotFound(new { message = "Clip not found." });
 
         if (!clip.SpeakerIds.Contains(userId) && clip.Room.CreatedBy != userId)

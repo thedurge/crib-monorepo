@@ -21,6 +21,7 @@ export type MemoriesGridProps = {
     dateKey?: string
     limit?: number
     onSelectMemory: (memory: Memory, triggerRect?: DOMRect) => void
+    onInspectMemory?: (memory: Memory) => void
     onSaveToRoom?: (memoryId: string, roomId: string, saved: boolean) => void
 }
 
@@ -35,6 +36,7 @@ export function MemoriesGrid({
     dateKey,
     limit = 6,
     onSelectMemory,
+    onInspectMemory,
     onSaveToRoom,
 }: MemoriesGridProps) {
     const [openPickerMemoryId, setOpenPickerMemoryId] = useState<string | null>(null)
@@ -98,7 +100,9 @@ export function MemoriesGrid({
                     const isSavedAnywhere = savedRoomIds.length > 0
                     const isPickerOpen = openPickerMemoryId === memory.id
                     const isActive = activeMemoryId === memory.id
-                    const sourceRoom = roomById[memory.roomId]
+                    const sourceRoom =
+                        roomById[memory.roomId] ??
+                        savedRoomIds.map((id) => roomById[id]).find(Boolean)
 
                     return (
                         <div key={memory.id} className="memories-grid-cell">
@@ -111,6 +115,8 @@ export function MemoriesGrid({
                                 meId={meId}
                                 active={isActive}
                                 playing={isActive && playing}
+                                reactions={memory.stickerReactions}
+                                onLongPress={onInspectMemory ? () => onInspectMemory(memory) : undefined}
                                 onClick={(e?: React.MouseEvent<HTMLElement>) => {
                                     const rect = e?.currentTarget?.getBoundingClientRect?.()
                                     onSelectMemory(memory, rect)

@@ -149,6 +149,7 @@ public class NoteTranscriber(
         var cutoff = DateTimeOffset.UtcNow.AddDays(-1);
         var abandoned = await db.VoiceNotes
             .Where(n => n.Status == VoiceNoteStatus.Uploading && n.CreatedAt < cutoff)
+            .OrderBy(n => n.CreatedAt)
             .Take(100)
             .ToListAsync(ct);
         if (abandoned.Count > 0)

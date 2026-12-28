@@ -21,6 +21,11 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
     public DbSet<CallMarker> CallMarkers => Set<CallMarker>();
     public DbSet<CallClip> CallClips => Set<CallClip>();
     public DbSet<RoomSavedClip> RoomSavedClips => Set<RoomSavedClip>();
+    public DbSet<Sticker> Stickers => Set<Sticker>();
+    public DbSet<StickerSpeaker> StickerSpeakers => Set<StickerSpeaker>();
+    public DbSet<RoomSavedSticker> RoomSavedStickers => Set<RoomSavedSticker>();
+    public DbSet<NoteReaction> NoteReactions => Set<NoteReaction>();
+    public DbSet<MemoryReaction> MemoryReactions => Set<MemoryReaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -89,6 +94,14 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
                     value => value == null ? null : JsonSerializer.Serialize(value, JsonSerializerOptions.Web),
                     json => json == null ? null : JsonSerializer.Deserialize<List<WordTimestamp>>(json, JsonSerializerOptions.Web),
                     new ValueComparer<List<WordTimestamp>?>(
+                        (a, b) => JsonSerializer.Serialize(a, JsonSerializerOptions.Web) == JsonSerializer.Serialize(b, JsonSerializerOptions.Web),
+                        value => value == null ? 0 : JsonSerializer.Serialize(value, JsonSerializerOptions.Web).GetHashCode(),
+                        value => value == null ? null : value.ToList()));
+            entity.Property(n => n.AudioEvents).HasColumnName("audio_events").HasColumnType("jsonb")
+                .HasConversion(
+                    value => value == null ? null : JsonSerializer.Serialize(value, JsonSerializerOptions.Web),
+                    json => json == null ? null : JsonSerializer.Deserialize<List<AudioEvent>>(json, JsonSerializerOptions.Web),
+                    new ValueComparer<List<AudioEvent>?>(
                         (a, b) => JsonSerializer.Serialize(a, JsonSerializerOptions.Web) == JsonSerializer.Serialize(b, JsonSerializerOptions.Web),
                         value => value == null ? 0 : JsonSerializer.Serialize(value, JsonSerializerOptions.Web).GetHashCode(),
                         value => value == null ? null : value.ToList()));
@@ -163,6 +176,64 @@ public class CribDbContext(DbContextOptions<CribDbContext> options) : DbContext(
             entity.HasOne(s => s.Room).WithMany().HasForeignKey(s => s.RoomId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(s => s.Clip).WithMany(c => c.SavedInRooms).HasForeignKey(s => s.ClipId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(s => s.SavedByUser).WithMany().HasForeignKey(s => s.SavedByUserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Sticker>(entity =>
+        {
+            entity.ToTable("stickers");
+            entity.Property(s => s.PhraseKey).HasMaxLength(160);
+            entity.Property(s => s.DisplayText).HasMaxLength(120);
+            entity.Property(s => s.Type).HasMaxLength(24);
+            entity.Property(s => s.Status).HasMaxLength(24);
+            entity.Property(s => s.AccentColor).HasMaxLength(24);
+            entity.HasIndex(s => new { s.SourceRoomId, s.Status });
+            entity.HasIndex(s => new { s.SourceRoomId, s.PhraseKey });
+            entity.HasOne(s => s.SourceRoom).WithMany().HasForeignKey(s => s.SourceRoomId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(s => s.SourceNote).WithMany().HasForeignKey(s => s.SourceNoteId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(s => s.SourceClip).WithMany().HasForeignKey(s => s.SourceClipId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<StickerSpeaker>(entity =>
+        {
+            entity.ToTable("sticker_speakers");
+            entity.HasKey(s => new { s.StickerId, s.UserId });
+            entity.HasIndex(s => s.UserId);
+            entity.HasOne(s => s.Sticker).WithMany(st => st.Speakers).HasForeignKey(s => s.StickerId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RoomSavedSticker>(entity =>
+        {
+            entity.ToTable("room_saved_stickers");
+            entity.HasKey(s => new { s.RoomId, s.StickerId });
+            entity.HasIndex(s => s.StickerId);
+            entity.HasOne(s => s.Room).WithMany().HasForeignKey(s => s.RoomId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(s => s.Sticker).WithMany(st => st.SavedInRooms).HasForeignKey(s => s.StickerId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(s => s.SavedByUser).WithMany().HasForeignKey(s => s.SavedByUserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<NoteReaction>(entity =>
+        {
+            entity.ToTable("note_reactions");
+            entity.HasKey(r => r.Id);
+            entity.HasIndex(r => new { r.NoteId, r.UserId }).IsUnique();
+            entity.HasIndex(r => r.StickerId);
+            entity.HasOne(r => r.Note).WithMany().HasForeignKey(r => r.NoteId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(r => r.Sticker).WithMany(s => s.NoteReactions).HasForeignKey(r => r.StickerId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(r => r.Room).WithMany().HasForeignKey(r => r.RoomId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MemoryReaction>(entity =>
+        {
+            entity.ToTable("memory_reactions");
+            entity.HasKey(r => r.Id);
+            entity.HasIndex(r => new { r.ClipId, r.UserId }).IsUnique();
+            entity.HasIndex(r => r.StickerId);
+            entity.HasOne(r => r.Clip).WithMany().HasForeignKey(r => r.ClipId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(r => r.Sticker).WithMany(s => s.MemoryReactions).HasForeignKey(r => r.StickerId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(r => r.Room).WithMany().HasForeignKey(r => r.RoomId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

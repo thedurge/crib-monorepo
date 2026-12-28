@@ -1,4 +1,4 @@
-import type { Memory, Person, ReactionEvent, Room, Turn, VoiceNote, Word } from '../types'
+import type { Memory, Person, ReactionEvent, ReactionSticker, Room, Sticker, Turn, VoiceNote, Word } from '../types'
 
 function makeWords(text: string, start: number, end: number): Word[] {
     const tokens = text.split(/\s+/).filter(Boolean)
@@ -90,6 +90,24 @@ export const MOCK_VOICE_NOTE: VoiceNote = {
             speakerId: 'user-ananya',
             confidence: 0.86,
             label: 'laughter',
+        },
+    ],
+    stickerReactions: [
+        {
+            id: 'nr-mock-vn-1',
+            stickerId: 'stk-mock-2',
+            roomId: 'room-duo',
+            slotIndex: 0,
+            isMine: false,
+            canSave: true,
+            displayText: 'ahaha',
+            type: 'laugh',
+            speakerIds: ['user-rohan'],
+            audioUrl: '/demo-audio/vn-2.mp3',
+            startSec: 0.2,
+            endSec: 1.4,
+            durationSec: 1.2,
+            accentColor: '#f4bf3f',
         },
     ],
 }
@@ -292,8 +310,84 @@ export const MOCK_THREE_SPEAKER_MEMORY: Memory = {
     ],
 }
 
+export const MOCK_STICKERS: Sticker[] = [
+    {
+        id: 'stk-mock-1',
+        sourceRoomId: 'room-duo',
+        phraseKey: 'okay wait',
+        displayText: 'Okay wait!!',
+        type: 'phrase',
+        status: 'approved',
+        audioUrl: '/demo-audio/vn-1.mp3',
+        startSec: 0,
+        endSec: 1.5,
+        durationSec: 1.5,
+        accentColor: '#b0275a',
+        speakerIds: ['user-ananya'],
+        savedToRoomIds: ['room-duo', 'room-family'],
+        canRejectOrDelete: false,
+        createdAt: todayIso,
+        approvedAt: todayIso,
+    },
+    {
+        id: 'stk-mock-2',
+        sourceRoomId: 'room-family',
+        phraseKey: '__laugh__',
+        displayText: 'ahaha',
+        type: 'laugh',
+        status: 'approved',
+        audioUrl: '/demo-audio/vn-2.mp3',
+        startSec: 0.2,
+        endSec: 1.4,
+        durationSec: 1.2,
+        accentColor: '#f4bf3f',
+        speakerIds: ['user-rohan'],
+        savedToRoomIds: ['room-duo', 'room-family', 'room-trio'],
+        canRejectOrDelete: false,
+        createdAt: yesterdayIso,
+        approvedAt: yesterdayIso,
+    },
+    {
+        id: 'stk-mock-3',
+        sourceRoomId: 'room-duo',
+        phraseKey: 'literally leaving right now',
+        displayText: 'literally leaving rn',
+        type: 'phrase',
+        status: 'pending',
+        audioUrl: '/demo-audio/vn-2.mp3',
+        startSec: 0.5,
+        endSec: 2.3,
+        durationSec: 1.8,
+        accentColor: '#2f5d8a',
+        speakerIds: ['user-me'],
+        savedToRoomIds: [],
+        canRejectOrDelete: true,
+        createdAt: todayIso,
+        approvedAt: null,
+    },
+]
+
+const mockVoiceNoteStickers: ReactionSticker[] = [
+    {
+        id: 'nr-mock-1',
+        stickerId: 'stk-mock-1',
+        roomId: 'room-duo',
+        slotIndex: 0,
+        isMine: false,
+        canSave: true,
+        displayText: 'Okay wait!!',
+        type: 'phrase',
+        speakerIds: ['user-ananya'],
+        audioUrl: '/demo-audio/vn-1.mp3',
+        startSec: 0,
+        endSec: 1.5,
+        durationSec: 1.5,
+        accentColor: '#b0275a',
+    },
+]
+
 export const MOCK_MEMORIES: Memory[] = [
-    MOCK_THREE_SPEAKER_MEMORY,
+    { ...MOCK_THREE_SPEAKER_MEMORY, stickerReactions: mockVoiceNoteStickers },
     {
         id: 'mem-mock-2',
         roomId: 'room-family',

@@ -60,6 +60,9 @@ builder.Services.AddSingleton<TranscriptQueue>();
 builder.Services.AddHostedService<NoteTranscriber>();
 builder.Services.AddSingleton<CallClipQueue>();
 builder.Services.AddHostedService<CallClipWorker>();
+builder.Services.AddScoped<AudioCutter>();
+builder.Services.AddScoped<IStickerDetectionService, StickerDetectionService>();
+builder.Services.AddHostedService<StickerDetectionWorker>();
 
 // Audio calls run on LiveKit. It is only asked who is on a call, so a slow answer is not worth waiting for.
 builder.Services.AddMemoryCache();

@@ -14,6 +14,7 @@ export type RoomSavedMemoriesProps = {
     playing?: boolean
     onSelectMemory: (memory: Memory, triggerRect?: DOMRect) => void
     onUnsaveMemory?: (memoryId: string, roomId: string) => void
+    onInspectMemory?: (memory: Memory) => void
 }
 
 export function RoomSavedMemories({
@@ -25,6 +26,7 @@ export function RoomSavedMemories({
     playing = false,
     onSelectMemory,
     onUnsaveMemory,
+    onInspectMemory,
 }: RoomSavedMemoriesProps) {
     const [version, setVersion] = useState(0)
 
@@ -78,10 +80,12 @@ export function RoomSavedMemories({
                                 meId={meId}
                                 active={isActive}
                                 playing={isActive && playing}
+                                reactions={memory.stickerReactions}
                                 onClick={(e?: React.MouseEvent<HTMLElement>) => {
                                     const rect = e?.currentTarget?.getBoundingClientRect?.()
                                     onSelectMemory(memory, rect)
                                 }}
+                                onLongPress={onInspectMemory ? () => onInspectMemory(memory) : undefined}
                                 actionSlot={
                                     <div
                                         className="memory-save-wrap"

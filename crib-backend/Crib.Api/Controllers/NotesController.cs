@@ -3,6 +3,7 @@ using Crib.Api.Models;
 using Crib.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Supabase.AspNetCore.Authentication;
@@ -46,8 +47,41 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
             .Select(r => r.NoteId)
             .ToHashSetAsync(ct);
 
-        var links = await storage.CreateLinksAsync([.. notes.Select(n => n.AudioPath)], LinkLifetime, ct);
-        return [.. notes.Select(n => ToDto(n, links, isHeard: n.SenderId == userId || heardIds.Contains(n.Id)))];
+        var myRoomSet = (await db.RoomMembers
+            .AsNoTracking()
+            .Where(m => m.UserId == userId)
+            .Select(m => m.RoomId)
+            .ToListAsync(ct)).ToHashSet();
+
+        var reactions = await db.NoteReactions
+            .AsNoTracking()
+            .Include(r => r.Sticker).ThenInclude(s => s.Speakers)
+            .Include(r => r.Sticker).ThenInclude(s => s.SavedInRooms)
+            .Where(r => noteIds.Contains(r.NoteId) && r.Sticker.Status == StickerStatus.Approved)
+            .OrderBy(r => r.SlotIndex)
+            .ThenBy(r => r.CreatedAt)
+            .ToListAsync(ct);
+
+        var paths = notes.Select(n => n.AudioPath)
+            .Concat(reactions.Select(r => r.Sticker.AudioPath))
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Distinct()
+            .ToList();
+
+        var links = paths.Count > 0
+            ? await storage.CreateLinksAsync(paths, LinkLifetime, ct)
+            : new Dictionary<string, string>();
+
+        var reactionsByNote = reactions
+            .GroupBy(r => r.NoteId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(r => StickersController.ToReactionDto(
+                    r.Id, r.RoomId, r.SlotIndex, r.UserId, r.Sticker, links, userId, myRoomSet)).ToList());
+
+        return [.. notes.Select(n => ToDto(
+            n, links, isHeard: n.SenderId == userId || heardIds.Contains(n.Id),
+            reactionsByNote.GetValueOrDefault(n.Id) ?? []))];
     }
 
     // GET /api/rooms/{roomId}/notes: paginated notes for one room, oldest first.
@@ -95,9 +129,42 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
             .Select(r => r.NoteId)
             .ToHashSetAsync(ct);
 
-        var links = await storage.CreateLinksAsync([.. notes.Select(n => n.AudioPath)], LinkLifetime, ct);
+        var myRoomSet = (await db.RoomMembers
+            .AsNoTracking()
+            .Where(m => m.UserId == userId)
+            .Select(m => m.RoomId)
+            .ToListAsync(ct)).ToHashSet();
+
+        var reactions = await db.NoteReactions
+            .AsNoTracking()
+            .Include(r => r.Sticker).ThenInclude(s => s.Speakers)
+            .Include(r => r.Sticker).ThenInclude(s => s.SavedInRooms)
+            .Where(r => noteIds.Contains(r.NoteId) && r.Sticker.Status == StickerStatus.Approved)
+            .OrderBy(r => r.SlotIndex)
+            .ThenBy(r => r.CreatedAt)
+            .ToListAsync(ct);
+
+        var paths = notes.Select(n => n.AudioPath)
+            .Concat(reactions.Select(r => r.Sticker.AudioPath))
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Distinct()
+            .ToList();
+
+        var links = paths.Count > 0
+            ? await storage.CreateLinksAsync(paths, LinkLifetime, ct)
+            : new Dictionary<string, string>();
+
+        var reactionsByNote = reactions
+            .GroupBy(r => r.NoteId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(r => StickersController.ToReactionDto(
+                    r.Id, r.RoomId, r.SlotIndex, r.UserId, r.Sticker, links, userId, myRoomSet)).ToList());
+
         var items = notes
-            .Select(n => ToDto(n, links, isHeard: n.SenderId == userId || heardIds.Contains(n.Id)))
+            .Select(n => ToDto(
+                n, links, isHeard: n.SenderId == userId || heardIds.Contains(n.Id),
+                reactionsByNote.GetValueOrDefault(n.Id) ?? []))
             .ToList();
 
         return new PaginatedNotesDto(items, hasMore, nextBefore);
@@ -154,7 +221,10 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
 
     // POST /api/notes/{id}/complete: the audio is uploaded. Safe to call twice.
     [HttpPost("notes/{id:guid}/complete")]
-    public async Task<ActionResult<VoiceNoteDto>> Complete(Guid id, CancellationToken ct)
+    public async Task<ActionResult<VoiceNoteDto>> Complete(
+        Guid id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CompleteNoteRequest? request = null,
+        CancellationToken ct = default)
     {
         var userId = User.GetSupabaseUserId();
         var note = await MyNotes().SingleOrDefaultAsync(n => n.Id == id && n.SenderId == userId, ct);
@@ -166,6 +236,10 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
             {
                 return Conflict(new { message = "The recording has not finished uploading." });
             }
+            if (request?.AudioEvents is { Count: > 0 })
+            {
+                note.AudioEvents = request.AudioEvents;
+            }
             note.Status = VoiceNoteStatus.Pending;
             note.CreatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);
@@ -173,7 +247,7 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
         }
 
         var links = await storage.CreateLinksAsync([note.AudioPath], LinkLifetime, ct);
-        return ToDto(note, links, isHeard: true);
+        return ToDto(note, links, isHeard: true, reactions: []);
     }
 
     // POST /api/notes/{id}/heard: record that the authenticated user has heard this note (idempotent).
@@ -262,8 +336,9 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
         return db.VoiceNotes.Where(n => n.Room.Members.Any(m => m.UserId == userId));
     }
 
-    private static VoiceNoteDto ToDto(VoiceNote note, Dictionary<string, string> links, bool isHeard) => new(
+    private static VoiceNoteDto ToDto(
+        VoiceNote note, Dictionary<string, string> links, bool isHeard, List<ReactionStickerDto> reactions) => new(
         note.Id, note.RoomId, note.SenderId, note.CreatedAt, note.DurationSec, note.Peaks,
         links.GetValueOrDefault(note.AudioPath), note.ReplyToId, note.Status,
-        note.LanguageCode, note.Transcript, note.AsSpoken, note.Translations, isHeard, note.Words);
+        note.LanguageCode, note.Transcript, note.AsSpoken, note.Translations, isHeard, note.Words, reactions);
 }
