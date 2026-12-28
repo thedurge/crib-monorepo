@@ -66,3 +66,57 @@ Every voice note, live call, transcript, and memory CD in Crib is powered behind
 - **Invisible Highlight Editor (`sarvam-105b` via `/v1/chat/completions`)**: Works quietly after a call finishes to analyze the diarized transcript alongside moment signals (like laughter spikes, overlapping banter, and "Clip that!" taps). It snaps clip boundaries to natural sentences and writes short, playful titles for each memory CD.
 - **Vibe & Memory Tagging (`sarvam-prism` via `/v2/systemone`)**: Classifies every voice note and call clip by vibe (`funny`, `warm`, `plans`, `story`, `chaotic`, `nostalgic`, `chill`), topic, conversational energy, and highlight-worthiness—helping the feed gently resurface the moments worth replaying.
 - **Multilingual Semantic Search (`embeddinggemma-2` via Sarvam Token Factory `/v2/embeddings`)**: Generates 768-dimensional multilingual embeddings for every voice note and shared memory CD (stored in Supabase Postgres), letting anyone search a room in any language, rank results by semantic relevance, highlight matching phrases in the transcript, and jump straight back to that moment.
+
+## Local Setup
+
+### Prerequisites
+- **Docker & Docker Compose** (recommended), or:
+  - **.NET 10 SDK** (for `crib-backend/Crib.Api`)
+  - **Node.js & npm** (for `crib-frontend/crib-web`)
+- Accounts and credentials for:
+  - **Supabase** (Auth + PostgreSQL database)
+  - **LiveKit** (live voice calls)
+  - **Sarvam AI** (STT, translation, transliteration, highlight editing, tagging, and embeddings)
+
+### 1. Configure Environment Variables
+Copy the example env file at the repo root and fill in your credentials:
+
+```bash
+cp .env.example .env
+```
+
+Update the values in `.env`:
+- **Supabase (backend)**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `Supabase_SecretKey`
+- **Database (backend)**: `DB_CONNECTION_STRING`
+- **LiveKit (backend only)**: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
+- **Sarvam (backend only)**: `SARVAM_API_KEY` (model defaults are pre-filled)
+- **Frontend (browser-safe)**: `VITE_API_URL` (default `http://localhost:5075`), `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
+
+### 2. Run with Docker Compose (Recommended)
+From the repository root:
+
+```bash
+docker compose up --build
+```
+
+- Backend API: `http://localhost:5075`
+- Frontend web app: `http://localhost:3000`
+
+### 3. Run Without Docker
+
+**Backend (.NET 10 API):**
+Configure your backend env vars (or .NET user secrets in `crib-backend/Crib.Api`), then run:
+
+```bash
+cd crib-backend/Crib.Api
+dotnet run
+```
+
+**Frontend (React + Vite):**
+Create a `.env` file in `crib-frontend/crib-web` with `VITE_API_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY`, then run:
+
+```bash
+cd crib-frontend/crib-web
+npm install
+npm run dev
+```
