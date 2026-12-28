@@ -41,4 +41,33 @@ public interface ISarvamClient
     Task<IReadOnlyList<float[]>> EmbedAsync(
         IReadOnlyList<string> inputs,
         CancellationToken cancellationToken = default);
+
+    Task<List<StickerCandidateVerdict>> JudgeStickerCandidatesAsync(
+        List<StickerCandidateInput> candidates,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> IsSemanticallySimilarStickerAsync(
+        string candidatePhrase,
+        string candidateType,
+        List<ExistingStickerSummary> existing,
+        CancellationToken cancellationToken = default);
 }
+
+public sealed record StickerCandidateInput(
+    string PhraseKey,
+    string SampleText,
+    int Occurrences,
+    int ElicitedResponses,
+    List<string> ResponseSnippets);
+
+public sealed record StickerCandidateVerdict(
+    string PhraseKey,
+    bool IsStickerWorthy,
+    string DisplayText,
+    string? Reason);
+
+public sealed record ExistingStickerSummary(
+    string PhraseKey,
+    string DisplayText,
+    string Type,
+    string Status);

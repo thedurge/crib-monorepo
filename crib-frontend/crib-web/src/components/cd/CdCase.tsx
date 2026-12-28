@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { MouseEvent, ReactNode } from 'react'
+import type { MouseEvent, PointerEvent, ReactNode } from 'react'
 import { dayLabel, timeOfDay } from '../../lib/format'
-import type { Person, Room } from '../../types'
+import type { Person, ReactionSticker, Room } from '../../types'
+import { DieCutSticker } from '../stickers/DieCutSticker'
 import { CdDisc } from './CdDisc'
 import { FLIGHT_MS, caseDiscBox, deckWellBox, flyDisc } from './cdFlight'
 import './cd.css'
@@ -11,6 +12,9 @@ type CdCaseBaseProps = {
     active?: boolean
     playing?: boolean
     onClick?: (e: MouseEvent<HTMLButtonElement>) => void
+    onLongPress?: () => void
+    reactions?: ReactionSticker[]
+    people?: Record<string, Person>
     badge?: string
     actionSlot?: ReactNode
     discSize?: number
@@ -40,6 +44,9 @@ export function CdCase(props: CdCaseProps) {
         active = false,
         playing = false,
         onClick,
+        onLongPress,
+        reactions,
+        people,
         badge,
         actionSlot,
         discSize = 90,
@@ -49,6 +56,45 @@ export function CdCase(props: CdCaseProps) {
     const [returning, setReturning] = useState(false)
     const wasActiveRef = useRef(active)
     const slotRef = useRef<HTMLSpanElement | null>(null)
+    const longPressTimerRef = useRef<number | null>(null)
+    const longPressTriggeredRef = useRef(false)
+
+    useEffect(() => {
+        return () => {
+            if (longPressTimerRef.current !== null) {
+                window.clearTimeout(longPressTimerRef.current)
+            }
+        }
+    }, [])
+
+    function clearLongPress() {
+        if (longPressTimerRef.current !== null) {
+            window.clearTimeout(longPressTimerRef.current)
+            longPressTimerRef.current = null
+        }
+    }
+
+    function handlePointerDown(e: PointerEvent<HTMLButtonElement>) {
+        if (!onLongPress) return
+        if (e.pointerType === 'mouse' && e.button !== 0) return
+        longPressTriggeredRef.current = false
+        clearLongPress()
+        longPressTimerRef.current = window.setTimeout(() => {
+            longPressTriggeredRef.current = true
+            longPressTimerRef.current = null
+            onLongPress()
+        }, 400)
+    }
+
+    function handleClick(e: MouseEvent<HTMLButtonElement>) {
+        if (longPressTriggeredRef.current) {
+            longPressTriggeredRef.current = false
+            e.preventDefault()
+            e.stopPropagation()
+            return
+        }
+        onClick?.(e)
+    }
 
     // Snappy, playful sequence:
     //  open:  lid pops open -> CD hops out -> flies into the deck
@@ -100,7 +146,11 @@ export function CdCase(props: CdCaseProps) {
             <button
                 type="button"
                 className={`cd-case ${active ? 'is-active' : ''} ${returning ? 'is-returning' : ''} ${playing ? 'is-playing' : ''}`}
-                onClick={onClick}
+                onClick={handleClick}
+                onPointerDown={handlePointerDown}
+                onPointerUp={clearLongPress}
+                onPointerLeave={clearLongPress}
+                onPointerCancel={clearLongPress}
                 aria-label={ariaLabel}
                 aria-pressed={active}
             >
@@ -114,6 +164,37 @@ export function CdCase(props: CdCaseProps) {
                     {bottomText && (
                         <span className="cd-torn-note cd-torn-note-bottom" title={bottomText}>
                             <span className="cd-torn-note-text">{bottomText}</span>
+                        </span>
+                    )}
+
+                    {/* Persistent attached voice stickers on front lid (move with lid when it hinges open; non-interactive in normal view) */}
+                    {reactions && reactions.some((r) => r.slotIndex < 6) && (
+                        <span className="cd-case-stickers" aria-hidden="true">
+                            {reactions
+                                .filter((r) => r.slotIndex < 6)
+                                .slice(0, 6)
+                                .map((reaction) => {
+                                    const speaker =
+                                        reaction.speakerIds[0] && people
+                                            ? people[reaction.speakerIds[0]]
+                                            : undefined
+                                    const slot = reaction.slotIndex % 6
+                                    return (
+                                        <span
+                                            key={reaction.id}
+                                            className={`cd-case-sticker-slot cd-case-sticker-slot--${slot}`}
+                                        >
+                                            <DieCutSticker
+                                                displayText={reaction.displayText}
+                                                type={reaction.type}
+                                                accentColor={reaction.accentColor}
+                                                speaker={speaker}
+                                                size="sm"
+                                                interactive={false}
+                                            />
+                                        </span>
+                                    )
+                                })}
                         </span>
                     )}
                 </span>

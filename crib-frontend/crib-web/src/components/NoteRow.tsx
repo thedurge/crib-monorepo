@@ -14,10 +14,11 @@ type Props = {
     unheard: boolean
     repliedTo?: { note: VoiceNote; sender: Person }
     onReply: () => void
+    onInspect?: () => void
 }
 
-export function NoteRow({ note, sender, mine, unheard, repliedTo, onReply }: Props) {
-    const { nowPlaying, isPlaying } = useStore()
+export function NoteRow({ note, sender, mine, unheard, repliedTo, onReply, onInspect }: Props) {
+    const { nowPlaying, isPlaying, people } = useStore()
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
@@ -69,11 +70,14 @@ export function NoteRow({ note, sender, mine, unheard, repliedTo, onReply }: Pro
                 <CdCase
                     variant="voice-note"
                     sender={sender}
+                    people={people}
                     createdAt={note.createdAt}
                     active={isActive}
                     playing={isActive && isPlaying}
+                    reactions={note.stickerReactions}
                     badge={unheard ? 'New' : clock(note.durationSec)}
                     onClick={(event) => void listen(event.currentTarget)}
+                    onLongPress={onInspect}
                 />
                 {error && <p className="error" role="alert">{error}</p>}
             </div>

@@ -783,6 +783,186 @@ public sealed class SarvamClient : ISarvamClient
     {
         [JsonPropertyName("clips")] public List<SelectedClip>? Clips { get; set; }
     }
+
+    public async Task<List<StickerCandidateVerdict>> JudgeStickerCandidatesAsync(
+        List<StickerCandidateInput> candidates,
+        CancellationToken cancellationToken = default)
+    {
+        if (candidates.Count == 0 || string.IsNullOrWhiteSpace(_options.ApiKey))
+        {
+            return [];
+        }
+
+        var systemPrompt = """
+            You are a voice sticker curator for Crib, a private voice app for close friends and family.
+            You are given repeated phrases spoken by one person across multiple voice notes, along with how often other people responded right after.
+            Decide which phrases have real character / personality, are fun repeatable catchphrases or inside jokes, and often elicit a response from friends.
+            Reject generic filler ("I don't know", "let me check", "one second", "what are you doing").
+            For each approved phrase, write a short, punchy displayText (max 40 characters, no surrounding quotes).
+            Respond with STRICT JSON ONLY (no markdown, no explanation):
+            {"verdicts":[{"phraseKey":"exact input phraseKey","isStickerWorthy":true,"displayText":"Short Punchy Text","reason":"brief reason"}]}
+            """;
+
+        var payload = new
+        {
+            model = _options.LlmModel,
+            temperature = 0.2,
+            max_tokens = 1536,
+            reasoning_effort = (string?)null,
+            messages = new object[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = JsonSerializer.Serialize(new { candidates }, JsonOptions) }
+            }
+        };
+
+        var chatJsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload, chatJsonOptions), Encoding.UTF8, "application/json")
+        };
+        req.Headers.Add("api-subscription-key", _options.ApiKey);
+
+        using var res = await _http.SendAsync(req, cancellationToken);
+        var body = await res.Content.ReadAsStringAsync(cancellationToken);
+        if (!res.IsSuccessStatusCode)
+        {
+            throw new SarvamApiException((int)res.StatusCode, $"Sarvam LLM sticker judge failed ({(int)res.StatusCode}): {body}");
+        }
+
+        var raw = JsonSerializer.Deserialize<SarvamChatRawResponse>(body, JsonOptions);
+        var content = raw?.Choices?.FirstOrDefault()?.Message?.Content?.Trim();
+        if (string.IsNullOrWhiteSpace(content)) return [];
+
+        var cleaned = StripCodeFences(content);
+        var parsed = JsonSerializer.Deserialize<StickerJudgeLlmEnvelope>(cleaned, JsonOptions);
+        return (parsed?.Verdicts ?? [])
+            .Where(v => !string.IsNullOrWhiteSpace(v.PhraseKey))
+            .Select(v => v with
+            {
+                DisplayText = SanitizeStickerDisplayText(v.DisplayText, v.PhraseKey)
+            })
+            .ToList();
+    }
+
+    public async Task<bool> IsSemanticallySimilarStickerAsync(
+        string candidatePhrase,
+        string candidateType,
+        List<ExistingStickerSummary> existing,
+        CancellationToken cancellationToken = default)
+    {
+        if (existing.Count == 0) return false;
+
+        var sameType = existing
+            .Where(e => string.Equals(e.Type, candidateType, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (sameType.Count == 0) return false;
+
+        var normalizedCandidate = PhraseNormalizer.Normalize(candidatePhrase);
+        if (sameType.Any(e => string.Equals(PhraseNormalizer.Normalize(e.PhraseKey), normalizedCandidate, StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(_options.ApiKey))
+        {
+            return IsDeterministicallySimilar(normalizedCandidate, sameType);
+        }
+
+        try
+        {
+            var systemPrompt = """
+                You deduplicate voice stickers for a friend group.
+                Given a candidate sticker phrase and a list of existing stickers (including pending, approved, and rejected ones) for the same speaker and room, decide whether the candidate is semantically the same catchphrase, near-duplicate, or minor spelling/transliteration variant of ANY existing sticker.
+                Respond with STRICT JSON ONLY (no markdown, no explanation):
+                {"isSimilar":true}
+                """;
+
+            var userPayload = new
+            {
+                candidatePhrase,
+                candidateType,
+                existing = sameType.Select(e => new { e.PhraseKey, e.DisplayText, e.Status })
+            };
+
+            var payload = new
+            {
+                model = _options.LlmModel,
+                temperature = 0.0,
+                max_tokens = 128,
+                reasoning_effort = (string?)null,
+                messages = new object[]
+                {
+                    new { role = "system", content = systemPrompt },
+                    new { role = "user", content = JsonSerializer.Serialize(userPayload, JsonOptions) }
+                }
+            };
+
+            var chatJsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            using var req = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload, chatJsonOptions), Encoding.UTF8, "application/json")
+            };
+            req.Headers.Add("api-subscription-key", _options.ApiKey);
+
+            using var res = await _http.SendAsync(req, cancellationToken);
+            var body = await res.Content.ReadAsStringAsync(cancellationToken);
+            if (!res.IsSuccessStatusCode)
+            {
+                return IsDeterministicallySimilar(normalizedCandidate, sameType);
+            }
+
+            var raw = JsonSerializer.Deserialize<SarvamChatRawResponse>(body, JsonOptions);
+            var content = raw?.Choices?.FirstOrDefault()?.Message?.Content?.Trim();
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                return IsDeterministicallySimilar(normalizedCandidate, sameType);
+            }
+
+            var cleaned = StripCodeFences(content);
+            var parsed = JsonSerializer.Deserialize<StickerSimilarityLlmEnvelope>(cleaned, JsonOptions);
+            return parsed?.IsSimilar ?? IsDeterministicallySimilar(normalizedCandidate, sameType);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return IsDeterministicallySimilar(normalizedCandidate, sameType);
+        }
+    }
+
+    private static bool IsDeterministicallySimilar(string normalizedCandidate, List<ExistingStickerSummary> sameType)
+    {
+        foreach (var item in sameType)
+        {
+            if (PhraseNormalizer.JaccardSimilarity(normalizedCandidate, item.PhraseKey) >= 0.70 ||
+                PhraseNormalizer.JaccardSimilarity(normalizedCandidate, item.DisplayText) >= 0.70)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static string SanitizeStickerDisplayText(string? raw, string fallback)
+    {
+        var text = string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim().Trim('"', '\'', '“', '”', '‘', '’');
+        text = string.Join(' ', text.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length > 120) text = text[..120].TrimEnd();
+        return string.IsNullOrWhiteSpace(text) ? fallback : text;
+    }
+
+    private sealed class StickerJudgeLlmEnvelope
+    {
+        [JsonPropertyName("verdicts")] public List<StickerCandidateVerdict>? Verdicts { get; set; }
+    }
+
+    private sealed class StickerSimilarityLlmEnvelope
+    {
+        [JsonPropertyName("isSimilar")] public bool IsSimilar { get; set; }
+    }
 }
 
 public sealed class SarvamApiException(int statusCode, string message) : Exception(message)

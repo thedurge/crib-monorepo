@@ -5,12 +5,24 @@ import { DEFAULT_CD_SKIN, readCdSkin, writeCdSkin } from '../components/cd'
 import { api, errorMessage } from './api'
 import { defaultBubble } from './bubbles'
 import { AS_SPOKEN, withoutScript, wordsIn } from './languages'
-import { MOCK_MEMORIES, MOCK_PEOPLE, MOCK_ROOMS, MOCK_VOICE_NOTES } from './mockData'
+import { MOCK_MEMORIES, MOCK_PEOPLE, MOCK_ROOMS, MOCK_STICKERS, MOCK_VOICE_NOTES } from './mockData'
 import { supabase } from './supabase'
 import { deleteCallClip, fetchCallClips, saveClipToRoom, translateClipSegment, unsaveClipFromRoom } from './callClips'
+import {
+    deleteClipReaction,
+    deleteNoteReaction,
+    deleteSticker,
+    fetchRoomStickers,
+    fetchStickerFeed,
+    putClipReaction,
+    putNoteReaction,
+    rejectSticker,
+    saveStickerToRoom,
+    unsaveStickerFromRoom,
+} from './stickers'
 import { downloadAudio, fetchNotes, fetchRoomNotes, markNoteHeard, markNotesRead, translateNote, uploadNote } from './voiceNotes'
 import type { NewNote } from './voiceNotes'
-import type { BubbleStyle, CdPlayerSkinId, Invite, Member, Memory, Person, Profile, ReactionEvent, Room, RoomDetail, RoomSummary, Turn, VoiceNote } from '../types'
+import type { BubbleStyle, CdPlayerSkinId, Invite, Member, Memory, Person, Profile, ReactionEvent, ReactionSticker, Room, RoomDetail, RoomSummary, Sticker, Turn, VoiceNote } from '../types'
 
 export type NowPlaying = {
     id?: string
@@ -44,6 +56,8 @@ type State = {
     notes: VoiceNote[]
     roomPagination: Record<string, RoomPagination>
     memories: Memory[]
+    stickerFeed: Sticker[]
+    roomStickers: Record<string, Sticker[]>
     unheard: string[]
     // Why saved voice notes could not be loaded, if they could not.
     notesError: string | null
@@ -64,6 +78,8 @@ const EMPTY: State = {
     notes: [],
     roomPagination: {},
     memories: [],
+    stickerFeed: [],
+    roomStickers: {},
     unheard: [],
     notesError: null,
     bubbleError: null,
@@ -139,6 +155,12 @@ export function startDemo() {
         rooms: MOCK_ROOMS,
         notes: MOCK_VOICE_NOTES,
         memories: MOCK_MEMORIES,
+        stickerFeed: MOCK_STICKERS,
+        roomStickers: {
+            'room-duo': MOCK_STICKERS.filter((s) => s.savedToRoomIds.includes('room-duo')),
+            'room-family': MOCK_STICKERS.filter((s) => s.savedToRoomIds.includes('room-family')),
+            'room-trio': MOCK_STICKERS.filter((s) => s.savedToRoomIds.includes('room-trio')),
+        },
         unheard: ['vn-mock-1'],
         cdSkin: readCdSkin(meId),
     })
@@ -382,6 +404,7 @@ function keepLocal(fetched: VoiceNote, mine: VoiceNote | undefined): VoiceNote {
         translations: { ...mine?.translations, ...fetched.translations },
         // This answer may have left the server before it heard that I read the note.
         isHeard: fetched.isHeard || mine?.isHeard,
+        stickerReactions: fetched.stickerReactions ?? mine?.stickerReactions,
     }
 }
 
@@ -669,4 +692,202 @@ export async function setMemorySavedInRoom(memoryId: string, roomId: string, sav
     } catch {
         set({ memories: prevMemories })
     }
+}
+
+// --- Voice Stickers ----------------------------------------------------------------------
+
+export async function loadStickerFeed() {
+    if (!state.ready || state.demo) return
+    const meId = state.meId
+    try {
+        const feed = await fetchStickerFeed()
+        if (!state.ready || state.meId !== meId) return
+        set({ stickerFeed: feed })
+    } catch {
+        // Stickers are optional; keep existing feed if fetch fails.
+    }
+}
+
+export async function loadRoomStickers(roomId: string) {
+    if (!state.ready || state.demo) return
+    const meId = state.meId
+    try {
+        const stickers = await fetchRoomStickers(roomId)
+        if (!state.ready || state.meId !== meId) return
+        set({
+            roomStickers: {
+                ...state.roomStickers,
+                [roomId]: stickers,
+            },
+        })
+    } catch {
+        // Keep existing room stickers if fetch fails.
+    }
+}
+
+export async function saveStickerToRoomAction(stickerId: string, roomId: string) {
+    if (state.demo) return
+    const updated = await saveStickerToRoom(stickerId, roomId)
+    const nextFeed = state.stickerFeed.map((s) => (s.id === stickerId ? updated : s))
+    const currentRoom = state.roomStickers[roomId] ?? []
+    const nextRoom = currentRoom.some((s) => s.id === updated.id)
+        ? currentRoom.map((s) => (s.id === updated.id ? updated : s))
+        : [updated, ...currentRoom]
+    set({
+        stickerFeed: nextFeed,
+        roomStickers: { ...state.roomStickers, [roomId]: nextRoom },
+    })
+}
+
+export async function unsaveStickerFromRoomAction(stickerId: string, roomId: string) {
+    if (state.demo) return
+    await unsaveStickerFromRoom(stickerId, roomId)
+    const nextFeed = state.stickerFeed.map((s) =>
+        s.id === stickerId
+            ? { ...s, savedToRoomIds: s.savedToRoomIds.filter((id) => id !== roomId) }
+            : s,
+    )
+    const currentRoom = state.roomStickers[roomId] ?? []
+    set({
+        stickerFeed: nextFeed,
+        roomStickers: {
+            ...state.roomStickers,
+            [roomId]: currentRoom.filter((s) => s.id !== stickerId),
+        },
+    })
+}
+
+export async function rejectStickerAction(stickerId: string) {
+    if (state.demo) return
+    await rejectSticker(stickerId)
+    set({
+        stickerFeed: state.stickerFeed.filter((s) => s.id !== stickerId),
+    })
+}
+
+export async function deleteStickerAction(stickerId: string) {
+    if (state.demo) return
+    await deleteSticker(stickerId)
+    const nextRoomStickers: Record<string, Sticker[]> = {}
+    for (const [rId, list] of Object.entries(state.roomStickers)) {
+        nextRoomStickers[rId] = list.filter((s) => s.id !== stickerId)
+    }
+    set({
+        stickerFeed: state.stickerFeed.filter((s) => s.id !== stickerId),
+        roomStickers: nextRoomStickers,
+        notes: state.notes.map((n) => ({
+            ...n,
+            stickerReactions: n.stickerReactions?.filter((r) => r.stickerId !== stickerId),
+        })),
+        memories: state.memories.map((m) => ({
+            ...m,
+            stickerReactions: m.stickerReactions?.filter((r) => r.stickerId !== stickerId),
+        })),
+    })
+}
+
+function upsertReaction(list: ReactionSticker[] | undefined, reaction: ReactionSticker): ReactionSticker[] {
+    const existing = list ?? []
+    const filtered = existing.filter((r) => !r.isMine && r.id !== reaction.id)
+    return [...filtered, reaction].sort((a, b) => a.slotIndex - b.slotIndex)
+}
+
+function makeDemoReaction(
+    existing: ReactionSticker[] | undefined,
+    stickerId: string,
+    roomId: string,
+    side?: 'front' | 'back',
+): ReactionSticker | null {
+    const sticker =
+        (state.roomStickers[roomId] ?? []).find((s) => s.id === stickerId) ??
+        state.stickerFeed.find((s) => s.id === stickerId)
+    if (!sticker) return null
+    const list = existing ?? []
+    const used = new Set(list.filter((r) => !r.isMine).map((r) => r.slotIndex))
+    const start = side === 'back' ? 6 : 0
+    let slotIndex = start
+    for (let i = start; i < start + 6; i++) {
+        if (!used.has(i)) {
+            slotIndex = i
+            break
+        }
+    }
+    return {
+        id: `demo-rx-${Date.now()}`,
+        stickerId: sticker.id,
+        roomId,
+        slotIndex,
+        isMine: true,
+        canSave: true,
+        displayText: sticker.displayText,
+        type: sticker.type,
+        speakerIds: sticker.speakerIds,
+        audioUrl: sticker.audioUrl,
+        startSec: sticker.startSec,
+        endSec: sticker.endSec,
+        durationSec: sticker.durationSec,
+        accentColor: sticker.accentColor,
+    }
+}
+
+export async function attachNoteSticker(noteId: string, stickerId: string, roomId: string, side?: 'front' | 'back') {
+    if (state.demo) {
+        const note = state.notes.find((n) => n.id === noteId)
+        const demoRx = makeDemoReaction(note?.stickerReactions, stickerId, roomId, side)
+        if (!demoRx) return
+        set({
+            notes: state.notes.map((n) =>
+                n.id === noteId ? { ...n, stickerReactions: upsertReaction(n.stickerReactions, demoRx) } : n,
+            ),
+        })
+        return
+    }
+    const reaction = await putNoteReaction(noteId, stickerId, roomId, side)
+    set({
+        notes: state.notes.map((n) =>
+            n.id === noteId ? { ...n, stickerReactions: upsertReaction(n.stickerReactions, reaction) } : n,
+        ),
+    })
+}
+
+export async function removeNoteSticker(noteId: string) {
+    if (!state.demo) await deleteNoteReaction(noteId)
+    set({
+        notes: state.notes.map((n) =>
+            n.id === noteId
+                ? { ...n, stickerReactions: (n.stickerReactions ?? []).filter((r) => !r.isMine) }
+                : n,
+        ),
+    })
+}
+
+export async function attachMemorySticker(clipId: string, stickerId: string, roomId: string, side?: 'front' | 'back') {
+    if (state.demo) {
+        const mem = state.memories.find((m) => m.id === clipId)
+        const demoRx = makeDemoReaction(mem?.stickerReactions, stickerId, roomId, side)
+        if (!demoRx) return
+        set({
+            memories: state.memories.map((m) =>
+                m.id === clipId ? { ...m, stickerReactions: upsertReaction(m.stickerReactions, demoRx) } : m,
+            ),
+        })
+        return
+    }
+    const reaction = await putClipReaction(clipId, stickerId, roomId, side)
+    set({
+        memories: state.memories.map((m) =>
+            m.id === clipId ? { ...m, stickerReactions: upsertReaction(m.stickerReactions, reaction) } : m,
+        ),
+    })
+}
+
+export async function removeMemorySticker(clipId: string) {
+    if (!state.demo) await deleteClipReaction(clipId)
+    set({
+        memories: state.memories.map((m) =>
+            m.id === clipId
+                ? { ...m, stickerReactions: (m.stickerReactions ?? []).filter((r) => !r.isMine) }
+                : m,
+        ),
+    })
 }

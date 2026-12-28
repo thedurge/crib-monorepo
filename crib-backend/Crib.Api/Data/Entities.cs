@@ -72,6 +72,8 @@ public class VoiceNote
     public Dictionary<string, string> Translations { get; set; } = [];
     // Word-level timestamps from Sarvam STT, stored as JSONB.
     public List<WordTimestamp>? Words { get; set; }
+    // Client-detected audio events (e.g. laughter bursts), stored as JSONB.
+    public List<AudioEvent>? AudioEvents { get; set; }
     // 768-dim multilingual semantic embedding from Sarvam Token Factory (embeddinggemma-2).
     public float[]? Embedding { get; set; }
 
@@ -217,3 +219,104 @@ public record CallClipSegment(
     string? LanguageCode,
     string? AsSpoken,
     Dictionary<string, string>? Translations = null);
+
+public record AudioEvent(string Kind, double StartSec, double EndSec, double Confidence);
+
+public static class StickerType
+{
+    public const string Phrase = "phrase";
+    public const string Laugh = "laugh";
+}
+
+public static class StickerStatus
+{
+    public const string Pending = "pending";
+    public const string Approved = "approved";
+    public const string Rejected = "rejected";
+}
+
+// A reusable voice sticker (catchphrase or laugh) extracted from a room's voice notes or calls.
+public class Sticker
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid SourceRoomId { get; set; }
+    public string PhraseKey { get; set; } = "";
+    public string DisplayText { get; set; } = "";
+    public string Type { get; set; } = StickerType.Phrase;
+    public string Status { get; set; } = StickerStatus.Pending;
+    public string AudioPath { get; set; } = "";
+    public double StartSec { get; set; }
+    public double EndSec { get; set; }
+    public float DurationSec { get; set; }
+    public Guid? SourceNoteId { get; set; }
+    public Guid? SourceClipId { get; set; }
+    public string? AccentColor { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ApprovedAt { get; set; }
+    public DateTimeOffset? RejectedAt { get; set; }
+
+    public Room SourceRoom { get; set; } = null!;
+    public VoiceNote? SourceNote { get; set; }
+    public CallClip? SourceClip { get; set; }
+    public List<StickerSpeaker> Speakers { get; set; } = [];
+    public List<RoomSavedSticker> SavedInRooms { get; set; } = [];
+    public List<NoteReaction> NoteReactions { get; set; } = [];
+    public List<MemoryReaction> MemoryReactions { get; set; } = [];
+}
+
+// Links a speaker whose voice is in a sticker. Speakers can reject or delete the sticker.
+public class StickerSpeaker
+{
+    public Guid StickerId { get; set; }
+    public Guid UserId { get; set; }
+
+    public Sticker Sticker { get; set; } = null!;
+    public Profile User { get; set; } = null!;
+}
+
+// Records that an approved sticker is saved to a room's sticker drawer.
+public class RoomSavedSticker
+{
+    public Guid RoomId { get; set; }
+    public Guid StickerId { get; set; }
+    public Guid SavedByUserId { get; set; }
+    public DateTimeOffset SavedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public Room Room { get; set; } = null!;
+    public Sticker Sticker { get; set; } = null!;
+    public Profile SavedByUser { get; set; } = null!;
+}
+
+// A user's single sticker reaction on a voice note.
+public class NoteReaction
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid NoteId { get; set; }
+    public Guid StickerId { get; set; }
+    public Guid UserId { get; set; }
+    public Guid RoomId { get; set; }
+    public int SlotIndex { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public VoiceNote Note { get; set; } = null!;
+    public Sticker Sticker { get; set; } = null!;
+    public Profile User { get; set; } = null!;
+    public Room Room { get; set; } = null!;
+}
+
+// A user's single sticker reaction on a memory clip.
+public class MemoryReaction
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid ClipId { get; set; }
+    public Guid StickerId { get; set; }
+    public Guid UserId { get; set; }
+    public Guid RoomId { get; set; }
+    public int SlotIndex { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public CallClip Clip { get; set; } = null!;
+    public Sticker Sticker { get; set; } = null!;
+    public Profile User { get; set; } = null!;
+    public Room Room { get; set; } = null!;
+}

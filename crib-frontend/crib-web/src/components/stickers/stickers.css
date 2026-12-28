@@ -1,0 +1,551 @@
+/* ==========================================================================
+   Voice Stickers — Modern UI + Die-Cut Sticker + CD Case Inspector Modal
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   DieCutSticker
+   -------------------------------------------------------------------------- */
+
+.die-cut-sticker {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px 4px 5px;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 2.5px solid #ffffff;
+    box-shadow:
+        0 3px 10px rgba(24, 30, 42, 0.16),
+        0 1px 2px rgba(24, 30, 42, 0.1);
+    color: var(--ink, #1d2b24);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+    box-sizing: border-box;
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease;
+}
+
+.die-cut-sticker * {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+}
+
+.die-cut-sticker.is-interactive {
+    cursor: pointer;
+}
+
+.die-cut-sticker.is-interactive:hover {
+    transform: translateY(-1.5px) scale(1.04);
+    box-shadow:
+        0 6px 16px rgba(24, 30, 42, 0.22),
+        0 1px 3px rgba(24, 30, 42, 0.12);
+}
+
+.die-cut-sticker.is-interactive:active {
+    transform: scale(0.97);
+}
+
+.die-cut-sticker.is-draggable {
+    cursor: grab;
+    touch-action: none;
+}
+
+.die-cut-sticker.is-draggable:active {
+    cursor: grabbing;
+}
+
+.die-cut-sticker-ring {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    padding: 2px;
+    background: var(--sticker-accent, #2e7d5b);
+    flex-shrink: 0;
+}
+
+.die-cut-sticker-text {
+    font-family: 'Caveat', cursive;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: 0.01em;
+    color: #1c2420;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.die-cut-sticker-kind {
+    font-size: 0.65rem;
+    opacity: 0.7;
+    margin-left: -2px;
+}
+
+.die-cut-sticker.is-playing {
+    animation: sticker-play-pulse 520ms ease-in-out infinite alternate;
+}
+
+@keyframes sticker-play-pulse {
+    from {
+        transform: scale(1);
+    }
+    to {
+        transform: scale(1.06);
+    }
+}
+
+/* Sizes — sm is miniature CD-cover scale (tiny on normal view, crisp & legible when proportionally scaled in enlarged view) */
+.die-cut-sticker--sm {
+    padding: 1px 4.5px 1px 1.5px;
+    gap: 2.5px;
+    border-width: 1px;
+    max-width: 100%;
+    box-shadow: 0 1px 3px rgba(24, 30, 42, 0.16);
+}
+
+.die-cut-sticker--sm .die-cut-sticker-ring {
+    padding: 1px;
+}
+
+.die-cut-sticker--sm .die-cut-sticker-text {
+    font-size: 0.44rem;
+    max-width: 82px;
+    padding-right: 1px;
+}
+
+.die-cut-sticker--md {
+    padding: 4px 11px 4px 5px;
+    gap: 7px;
+    max-width: 210px;
+}
+
+.die-cut-sticker--md .die-cut-sticker-text {
+    font-size: 1rem;
+    max-width: 145px;
+}
+
+.die-cut-sticker--lg {
+    padding: 5px 12px 5px 6px;
+    gap: 8px;
+    max-width: 240px;
+}
+
+.die-cut-sticker--lg .die-cut-sticker-text {
+    font-size: 1.12rem;
+    max-width: 170px;
+}
+
+.die-cut-sticker.is-mine {
+    box-shadow:
+        0 0 0 1.5px var(--sticker-accent, #2e7d5b),
+        0 4px 12px rgba(24, 30, 42, 0.22);
+}
+
+.die-cut-sticker-remove {
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1.5px solid #ffffff;
+    background: #1d2b24;
+    color: #ffffff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    padding: 0;
+}
+
+.die-cut-sticker-remove:hover {
+    background: #a8234f;
+}
+
+/* --------------------------------------------------------------------------
+   Attached Stickers Layer on CdCase Lid (Closed vs Opened 3D Layering)
+   --------------------------------------------------------------------------
+   Closed (front view):
+     1. Base: Clear acrylic lid (.cd-case-lid)
+     2. Middle: Torn paper notes (.cd-torn-note, z-index: 2)
+     3. Top: Stickers (.cd-case-stickers, z-index: 4) — stickers sit on top of notes
+   Opened (swung -112deg, viewed from inside through transparent lid):
+     1. Closest / Top: Clear acrylic lid & glare (.cd-case-glare, z-index: 6)
+     2. Middle: Torn paper notes (.cd-torn-note, z-index: 5) — notes sit IN FRONT OF and cover stickers!
+     3. Furthest / Back: Sticker opaque paper backing (.cd-case-stickers, z-index: 1)
+   -------------------------------------------------------------------------- */
+
+/* Only apply 3D lid-hinge Z layering on normal-view CD cases (the enlarged inspector has no hinged lid) */
+.cd-case:not(.cd-inspector-face) .cd-case-lid .cd-case-glare {
+    transform: translateZ(0.2px);
+}
+
+.cd-case:not(.cd-inspector-face) .cd-case-lid .cd-torn-note-top {
+    transform: translateZ(1.5px) rotate(-1.2deg);
+}
+
+.cd-case:not(.cd-inspector-face) .cd-case-lid .cd-torn-note-bottom {
+    transform: translateZ(1.5px) rotate(1deg);
+}
+
+.cd-case:not(.cd-inspector-face) .cd-case-stickers {
+    transform-style: preserve-3d;
+    transform: translateZ(3.5px);
+}
+
+.cd-case-stickers {
+    position: absolute;
+    inset: 16px 5px 16px 5px;
+    pointer-events: none;
+    z-index: 4;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(6, minmax(0, 1fr));
+    align-items: center;
+    overflow: visible;
+}
+
+.cd-case-stickers .die-cut-sticker {
+    filter: none;
+    box-shadow: 0 1.5px 4px rgba(24, 30, 42, 0.18);
+    transform-style: preserve-3d;
+}
+
+/* Real 180deg paper adhesive backside on lid stickers:
+   - Closed (0deg): front face (avatar + text) visible, ::after backside hidden (rotated 180deg + backface-visibility: hidden)
+   - Opened (-112deg): front face hidden by backface-visibility: hidden, ::after paper backside visible AND tucked behind torn notes via 3D Z depth! */
+.cd-case:not(.cd-inspector-face) .cd-case-stickers .die-cut-sticker {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+
+.cd-case:not(.cd-inspector-face) .cd-case-stickers .die-cut-sticker::after {
+    content: '';
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #f7f4ec 0%, #e7e0d2 100%);
+    border: 1.5px solid #f1ece0;
+    box-shadow: 0 1px 2px rgba(24, 30, 42, 0.12);
+    transform: rotateY(180deg) translateZ(0.5px);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+
+.cd-case-sticker-slot {
+    position: relative;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    max-width: 100%;
+    min-width: 0;
+    transform-style: preserve-3d;
+}
+
+/* Staggered non-overlapping 6-row slots with full horizontal breathing room */
+.cd-case-sticker-slot--0 { grid-row: 1; justify-self: start; transform: rotate(-3.5deg); }
+.cd-case-sticker-slot--1 { grid-row: 2; justify-self: end; transform: rotate(3.5deg); }
+.cd-case-sticker-slot--2 { grid-row: 3; justify-self: center; transform: rotate(-2deg); }
+.cd-case-sticker-slot--3 { grid-row: 4; justify-self: start; transform: rotate(2.5deg); }
+.cd-case-sticker-slot--4 { grid-row: 5; justify-self: end; transform: rotate(-3deg); }
+.cd-case-sticker-slot--5 { grid-row: 6; justify-self: center; transform: rotate(2deg); }
+
+/* --------------------------------------------------------------------------
+   CdCaseInspectorModal (Blacked-out Full-screen 3D Inspector + Bottom Tray)
+   -------------------------------------------------------------------------- */
+
+.cd-inspector-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(8, 10, 12, 0.92);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(1rem, 2.5vw, 1.75rem);
+    box-sizing: border-box;
+    touch-action: none;
+}
+
+.cd-inspector-layout {
+    width: 100%;
+    height: 100%;
+    max-width: 900px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.cd-inspector-viewport {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    perspective: 1400px;
+    min-height: 0;
+    overflow: visible;
+}
+
+.cd-inspector-scale-wrap {
+    position: relative;
+    transform-origin: center center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+}
+
+.cd-inspector-3d {
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    overflow: visible;
+}
+
+.cd-inspector-3d.is-rotating {
+    transition: none;
+    cursor: grabbing;
+}
+
+.cd-inspector-3d.is-drop-target .cd-inspector-face {
+    box-shadow:
+        0 0 0 2px rgba(255, 255, 255, 0.92),
+        0 18px 42px rgba(0, 0, 0, 0.6);
+}
+
+/* Keep transform-style: flat on each face so backface-visibility: hidden 100% hides the opposite face's .cd-case-lid & glare (eliminates overlapping inner white rectangle!), and keeps stickers at exact 1:1 proportional scale! */
+.cd-inspector-face.cd-case {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 46px 0 32px 10px !important;
+    overflow: visible !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    transform-style: flat !important;
+    backface-visibility: hidden !important;
+    -webkit-backface-visibility: hidden !important;
+    cursor: inherit !important;
+}
+
+.cd-inspector-face.cd-case:hover,
+.cd-inspector-face.cd-case:active {
+    transform: none;
+}
+
+.cd-inspector-face--back.cd-case {
+    transform: rotateY(180deg) !important;
+}
+
+.cd-inspector-face .cd-case-lid {
+    overflow: visible !important;
+    transform-style: flat !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    background: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.16) 0%,
+        rgba(255, 255, 255, 0.02) 55%,
+        rgba(255, 255, 255, 0.1) 100%
+    ) !important;
+    z-index: 10;
+}
+
+.cd-inspector-face .cd-case-glare {
+    background: linear-gradient(
+        125deg,
+        rgba(255, 255, 255, 0.24) 0%,
+        rgba(255, 255, 255, 0.05) 26%,
+        transparent 48%,
+        rgba(255, 255, 255, 0.08) 100%
+    ) !important;
+}
+
+/* All attached stickers on enlarged CD case are clickable to play; resting size is exact 1:1 proportional scale */
+.cd-inspector-clickable-slot {
+    pointer-events: auto !important;
+    position: relative;
+    z-index: 20;
+}
+
+/* Your own removable sticker pops out on top of the CD case borders ONLY on hover/active */
+.cd-inspector-sticker-slot {
+    z-index: 60;
+}
+
+.cd-inspector-sticker-slot .die-cut-sticker {
+    transition:
+        transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 160ms ease,
+        opacity 120ms ease;
+    box-shadow:
+        0 0 0 1px var(--sticker-accent, #2e7d5b),
+        0 2px 6px rgba(0, 0, 0, 0.22) !important;
+}
+
+.cd-inspector-sticker-slot .die-cut-sticker:hover {
+    transform: scale(1.14);
+    box-shadow:
+        0 0 0 1px var(--sticker-accent, #2e7d5b),
+        0 6px 14px rgba(0, 0, 0, 0.38) !important;
+}
+
+.cd-inspector-sticker-slot .die-cut-sticker:active {
+    transform: scale(1.08);
+}
+
+.cd-inspector-sticker-slot.is-peeling {
+    opacity: 0.22;
+}
+
+/* Bottom Horizontal Dark Glass Sticker Tray */
+.cd-inspector-tray {
+    width: auto;
+    max-width: min(92vw, 680px);
+    min-width: 180px;
+    min-height: 70px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    background: rgba(24, 28, 32, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: safe center;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: visible;
+    box-sizing: border-box;
+    -webkit-overflow-scrolling: touch;
+}
+
+.cd-inspector-tray:empty {
+    opacity: 0.45;
+    min-width: 120px;
+    min-height: 52px;
+}
+
+.cd-inspector-tray-item {
+    flex: 0 0 auto;
+    touch-action: none;
+}
+
+.cd-inspector-drag-ghost {
+    position: fixed;
+    transform: translate(-50%, -50%) scale(1.1);
+    pointer-events: none;
+    z-index: 100001;
+    filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.5));
+}
+
+/* --------------------------------------------------------------------------
+   Stickers Feed Grid & Room Saved Stickers Grid (Modern)
+   -------------------------------------------------------------------------- */
+
+.stickers-section {
+    padding: 0.5rem clamp(0.875rem, 3vw, 2rem) 2.5rem;
+    max-width: 1040px;
+    margin: 0 auto;
+}
+
+.stickers-section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+}
+
+.stickers-section-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--ink, #1d2b24);
+}
+
+.stickers-section-sub {
+    font-size: 0.8rem;
+    color: var(--ink-soft, #56655c);
+}
+
+.stickers-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 0.9rem;
+}
+
+.sticker-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1.8rem 0.85rem 0.9rem;
+    border-radius: 16px;
+    border: 1px solid var(--line, #d3dccf);
+    background: #ffffff;
+    box-shadow: 0 2px 10px rgba(29, 43, 36, 0.05);
+}
+
+.sticker-card-badge {
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--wall, #dfe8da);
+    color: var(--bottle, #163a2e);
+}
+
+.sticker-card-actions {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.sticker-danger-btn {
+    min-height: 28px;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    background: transparent;
+    border: 1px solid rgba(168, 35, 79, 0.35);
+    color: #a8234f;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+.sticker-danger-btn:hover {
+    background: #a8234f;
+    color: #ffffff;
+}

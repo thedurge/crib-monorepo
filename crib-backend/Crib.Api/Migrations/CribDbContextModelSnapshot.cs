@@ -228,6 +228,82 @@ namespace Crib.Api.Migrations
                     b.ToTable("Invites", "crib");
                 });
 
+            modelBuilder.Entity("Crib.Api.Data.MemoryReaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SlotIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StickerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoomId");
+
+                    b.HasIndex("StickerId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ClipId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("memory_reactions", "crib");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.NoteReaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("NoteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SlotIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StickerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoomId");
+
+                    b.HasIndex("StickerId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("NoteId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("note_reactions", "crib");
+                });
+
             modelBuilder.Entity("Crib.Api.Data.Profile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -330,6 +406,118 @@ namespace Crib.Api.Migrations
                     b.ToTable("RoomSavedClips", "crib");
                 });
 
+            modelBuilder.Entity("Crib.Api.Data.RoomSavedSticker", b =>
+                {
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StickerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SavedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RoomId", "StickerId");
+
+                    b.HasIndex("SavedByUserId");
+
+                    b.HasIndex("StickerId");
+
+                    b.ToTable("room_saved_stickers", "crib");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.Sticker", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccentColor")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AudioPath")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DisplayText")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<float>("DurationSec")
+                        .HasColumnType("real");
+
+                    b.Property<double>("EndSec")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("PhraseKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<DateTimeOffset?>("RejectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SourceClipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SourceNoteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceRoomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("StartSec")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceClipId");
+
+                    b.HasIndex("SourceNoteId");
+
+                    b.HasIndex("SourceRoomId", "PhraseKey");
+
+                    b.HasIndex("SourceRoomId", "Status");
+
+                    b.ToTable("stickers", "crib");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.StickerSpeaker", b =>
+                {
+                    b.Property<Guid>("StickerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("StickerId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("sticker_speakers", "crib");
+                });
+
             modelBuilder.Entity("Crib.Api.Data.VoiceNote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -343,6 +531,10 @@ namespace Crib.Api.Migrations
                     b.Property<int>("Attempts")
                         .HasColumnType("integer")
                         .HasColumnName("attempts");
+
+                    b.Property<string>("AudioEvents")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("audio_events");
 
                     b.Property<string>("AudioPath")
                         .IsRequired()
@@ -516,6 +708,76 @@ namespace Crib.Api.Migrations
                     b.Navigation("Room");
                 });
 
+            modelBuilder.Entity("Crib.Api.Data.MemoryReaction", b =>
+                {
+                    b.HasOne("Crib.Api.Data.CallClip", "Clip")
+                        .WithMany()
+                        .HasForeignKey("ClipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Room", "Room")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Sticker", "Sticker")
+                        .WithMany("MemoryReactions")
+                        .HasForeignKey("StickerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Profile", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Clip");
+
+                    b.Navigation("Room");
+
+                    b.Navigation("Sticker");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.NoteReaction", b =>
+                {
+                    b.HasOne("Crib.Api.Data.VoiceNote", "Note")
+                        .WithMany()
+                        .HasForeignKey("NoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Room", "Room")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Sticker", "Sticker")
+                        .WithMany("NoteReactions")
+                        .HasForeignKey("StickerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Profile", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Note");
+
+                    b.Navigation("Room");
+
+                    b.Navigation("Sticker");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Crib.Api.Data.RoomMember", b =>
                 {
                     b.HasOne("Crib.Api.Data.Room", "Room")
@@ -560,6 +822,77 @@ namespace Crib.Api.Migrations
                     b.Navigation("Room");
 
                     b.Navigation("SavedByUser");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.RoomSavedSticker", b =>
+                {
+                    b.HasOne("Crib.Api.Data.Room", "Room")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Profile", "SavedByUser")
+                        .WithMany()
+                        .HasForeignKey("SavedByUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Sticker", "Sticker")
+                        .WithMany("SavedInRooms")
+                        .HasForeignKey("StickerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Room");
+
+                    b.Navigation("SavedByUser");
+
+                    b.Navigation("Sticker");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.Sticker", b =>
+                {
+                    b.HasOne("Crib.Api.Data.CallClip", "SourceClip")
+                        .WithMany()
+                        .HasForeignKey("SourceClipId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Crib.Api.Data.VoiceNote", "SourceNote")
+                        .WithMany()
+                        .HasForeignKey("SourceNoteId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Crib.Api.Data.Room", "SourceRoom")
+                        .WithMany()
+                        .HasForeignKey("SourceRoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SourceClip");
+
+                    b.Navigation("SourceNote");
+
+                    b.Navigation("SourceRoom");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.StickerSpeaker", b =>
+                {
+                    b.HasOne("Crib.Api.Data.Sticker", "Sticker")
+                        .WithMany("Speakers")
+                        .HasForeignKey("StickerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Crib.Api.Data.Profile", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Sticker");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Crib.Api.Data.VoiceNote", b =>
@@ -627,6 +960,17 @@ namespace Crib.Api.Migrations
             modelBuilder.Entity("Crib.Api.Data.Room", b =>
                 {
                     b.Navigation("Members");
+                });
+
+            modelBuilder.Entity("Crib.Api.Data.Sticker", b =>
+                {
+                    b.Navigation("MemoryReactions");
+
+                    b.Navigation("NoteReactions");
+
+                    b.Navigation("SavedInRooms");
+
+                    b.Navigation("Speakers");
                 });
 #pragma warning restore 612, 618
         }

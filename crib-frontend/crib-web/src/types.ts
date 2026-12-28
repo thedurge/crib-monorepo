@@ -131,6 +131,49 @@ export type Room = {
     photo?: string
 }
 
+export type AudioEventPayload = {
+    kind: string
+    startSec: number
+    endSec: number
+    confidence: number
+}
+
+export type Sticker = {
+    id: string
+    sourceRoomId: string
+    phraseKey: string
+    displayText: string
+    type: 'phrase' | 'laugh'
+    status: 'pending' | 'approved' | 'rejected'
+    audioUrl: string | null
+    startSec: number
+    endSec: number
+    durationSec: number
+    accentColor: string | null
+    speakerIds: string[]
+    savedToRoomIds: string[]
+    canRejectOrDelete: boolean
+    createdAt: string
+    approvedAt: string | null
+}
+
+export type ReactionSticker = {
+    id: string
+    stickerId: string
+    roomId: string
+    slotIndex: number
+    isMine: boolean
+    canSave: boolean
+    displayText: string
+    type: 'phrase' | 'laugh'
+    speakerIds: string[]
+    audioUrl: string | null
+    startSec: number
+    endSec: number
+    durationSec: number
+    accentColor: string | null
+}
+
 export type VoiceNote = {
     id: string
     roomId: string
@@ -160,6 +203,7 @@ export type VoiceNote = {
     isHeard?: boolean
     words?: Word[] | null
     reactions?: ReactionEvent[]
+    stickerReactions?: ReactionSticker[]
     turns?: Turn[]
 }
 
@@ -177,6 +221,8 @@ export type Memory = {
     turns?: Turn[]
     /** Optional detected reaction events across the memory timeline. */
     reactions?: ReactionEvent[]
+    /** Attached voice sticker reactions on this memory's CD case. */
+    stickerReactions?: ReactionSticker[]
     /** Rooms this memory has been saved/shared to. */
     savedToRoomIds?: string[]
 }

@@ -9,10 +9,29 @@ import { RecordBar } from '../components/RecordBar'
 import { RoomAvatar } from '../components/RoomAvatar'
 import { RoomSearchPanel } from '../components/RoomSearchPanel'
 import { RoomSavedMemories } from '../components/layout'
+import { CdCaseInspectorModal, RoomSavedStickers } from '../components/stickers'
 import { errorMessage } from '../lib/api'
 import { dayLabel, nameList } from '../lib/format'
 import type { RoomSearchResult } from '../lib/roomSearch'
-import { createInvite, leaveRoom, loadClips, loadRoomNotes, markRoomRead, play, refreshRoom, setMemorySavedInRoom, setRoomPhoto, useStore } from '../lib/store'
+import {
+    attachMemorySticker,
+    attachNoteSticker,
+    createInvite,
+    deleteStickerAction,
+    leaveRoom,
+    loadClips,
+    loadRoomNotes,
+    loadRoomStickers,
+    markRoomRead,
+    play,
+    refreshRoom,
+    removeMemorySticker,
+    removeNoteSticker,
+    setMemorySavedInRoom,
+    setRoomPhoto,
+    unsaveStickerFromRoomAction,
+    useStore,
+} from '../lib/store'
 import { useWhoIsOnCall } from '../lib/useWhoIsOnCall'
 import type { Invite, Memory, Room, VoiceNote } from '../types'
 
@@ -20,12 +39,15 @@ export default function RoomPage() {
     // The ":roomId" part of the address, as set up in App.tsx.
     const { roomId } = useParams()
     const location = useLocation()
-    const { rooms, notes, roomPagination, people, meId, unheard, nowPlaying, notesError, demo } = useStore()
+    const { rooms, notes, roomPagination, memories, roomStickers, people, meId, unheard, nowPlaying, notesError, demo } = useStore()
     const demoSearch = demo || new URLSearchParams(location.search).get('demo') === '1' ? '?demo=1' : ''
     const [replyToId, setReplyToId] = useState<string | null>(null)
     const [showDetails, setShowDetails] = useState(false)
     const [searchOpen, setSearchOpen] = useState(false)
     const [jumpNoteId, setJumpNoteId] = useState<string | null>(null)
+    const [inspectedTarget, setInspectedTarget] = useState<
+        { kind: 'note'; id: string } | { kind: 'memory'; id: string } | null
+    >(null)
     const scrollRef = useRef<HTMLDivElement>(null)
     const prevScrollHeightRef = useRef<number | null>(null)
     const lastNewestNoteIdRef = useRef<string | null>(null)
@@ -41,6 +63,7 @@ export default function RoomPage() {
         const refresh = () => {
             if (roomId) {
                 void loadRoomNotes(roomId)
+                void loadRoomStickers(roomId)
                 void refreshRoom(roomId)
             }
             void loadClips()
@@ -227,6 +250,7 @@ export default function RoomPage() {
                                                 unheard={newHere.includes(note.id)}
                                                 repliedTo={withSender(note.replyToId)}
                                                 onReply={() => setReplyToId(note.id)}
+                                                onInspect={() => setInspectedTarget({ kind: 'note', id: note.id })}
                                             />
                                         ))}
                                     </ul>
@@ -239,14 +263,74 @@ export default function RoomPage() {
                     </>
                 )}
             </main>
-            {showDetails && <RoomDetails room={room} demoSearch={demoSearch} onClose={() => setShowDetails(false)} />}
+            {showDetails && (
+                <RoomDetails
+                    room={room}
+                    demoSearch={demoSearch}
+                    onClose={() => setShowDetails(false)}
+                    onInspectMemory={(memory) => setInspectedTarget({ kind: 'memory', id: memory.id })}
+                />
+            )}
+            {(() => {
+                if (!inspectedTarget) return null
+                const stickersInRoom = roomStickers[room.id] ?? []
+                if (inspectedTarget.kind === 'note') {
+                    const note = inRoom.find((n) => n.id === inspectedTarget.id)
+                    if (!note) return null
+                    const sender = people[note.senderId]
+                    return (
+                        <CdCaseInspectorModal
+                            open
+                            onClose={() => setInspectedTarget(null)}
+                            variant="voice-note"
+                            title={sender?.name ?? 'Voice note'}
+                            createdAt={note.createdAt}
+                            sender={sender}
+                            people={people}
+                            meId={meId}
+                            reactions={note.stickerReactions ?? []}
+                            roomStickers={stickersInRoom}
+                            onAttachSticker={(stickerId, side) => attachNoteSticker(note.id, stickerId, room.id, side)}
+                            onRemoveMySticker={() => removeNoteSticker(note.id)}
+                        />
+                    )
+                }
+                const memory = memories.find((m) => m.id === inspectedTarget.id)
+                if (!memory) return null
+                return (
+                    <CdCaseInspectorModal
+                        open
+                        onClose={() => setInspectedTarget(null)}
+                        variant="memory"
+                        title={memory.tagline}
+                        createdAt={memory.createdAt}
+                        room={room}
+                        people={people}
+                        meId={meId}
+                        reactions={memory.stickerReactions ?? []}
+                        roomStickers={stickersInRoom}
+                        onAttachSticker={(stickerId, side) => attachMemorySticker(memory.id, stickerId, room.id, side)}
+                        onRemoveMySticker={() => removeMemorySticker(memory.id)}
+                    />
+                )
+            })()}
         </>
     )
 }
 
-function RoomDetails({ room, demoSearch, onClose }: { room: Room; demoSearch: string; onClose: () => void }) {
+function RoomDetails({
+    room,
+    demoSearch,
+    onClose,
+    onInspectMemory,
+}: {
+    room: Room
+    demoSearch: string
+    onClose: () => void
+    onInspectMemory: (memory: Memory) => void
+}) {
     const navigate = useNavigate()
-    const { people, meId, memories, nowPlaying, isPlaying } = useStore()
+    const { people, meId, memories, roomStickers, nowPlaying, isPlaying } = useStore()
     const [invite, setInvite] = useState<Invite | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
@@ -317,6 +401,16 @@ function RoomDetails({ room, demoSearch, onClose }: { room: Room; demoSearch: st
                     })
                 }}
                 onUnsaveMemory={(memoryId, roomId) => void setMemorySavedInRoom(memoryId, roomId, false)}
+                onInspectMemory={onInspectMemory}
+            />
+
+            <h2>Stickers</h2>
+            <RoomSavedStickers
+                room={room}
+                stickers={roomStickers[room.id] ?? []}
+                people={people}
+                onUnsaveSticker={(stickerId, roomId) => unsaveStickerFromRoomAction(stickerId, roomId)}
+                onDeleteSticker={(stickerId) => deleteStickerAction(stickerId)}
             />
 
             <div style={{ marginTop: 16 }}>

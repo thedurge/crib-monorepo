@@ -1,8 +1,9 @@
 // Voice notes: our API decides who may send and hear what, and hands out short-lived links.
 // The audio itself goes straight between the browser and Supabase, never through our API.
 import { api } from './api'
+import { detectLaughter } from './laughter'
 import { supabase } from './supabase'
-import type { VoiceNote } from '../types'
+import type { AudioEventPayload, ReactionSticker, VoiceNote } from '../types'
 
 const BUCKET = 'voice-notes'
 
@@ -37,18 +38,20 @@ export async function fetchRoomNotes(
 }
 
 // Matches VoiceNoteDto in the API.
-type ApiNote = Omit<VoiceNote, 'audioUrl' | 'audioLink' | 'replyToId'> & {
+type ApiNote = Omit<VoiceNote, 'audioUrl' | 'audioLink' | 'replyToId' | 'reactions' | 'stickerReactions'> & {
     audioUrl: string | null
     replyToId: string | null
+    reactions?: ReactionSticker[]
 }
 
-function toNote({ audioUrl, replyToId, ...note }: ApiNote): VoiceNote {
+function toNote({ audioUrl, replyToId, reactions, ...note }: ApiNote): VoiceNote {
     return {
         ...note,
         // Same format as our own timestamps, so they sort together as text.
         createdAt: new Date(note.createdAt).toISOString(),
         audioLink: audioUrl ?? undefined,
         replyToId: replyToId ?? undefined,
+        stickerReactions: reactions ?? [],
     }
 }
 
@@ -58,6 +61,30 @@ export type NewNote = {
     durationSec: number
     peaks: number[]
     replyToId?: string
+    audioEvents?: AudioEventPayload[]
+}
+
+async function detectAudioEventsSafe(blob: Blob): Promise<AudioEventPayload[]> {
+    try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        if (!AudioCtx) return []
+        const ctx = new AudioCtx()
+        try {
+            const arrayBuf = await blob.arrayBuffer()
+            const audioBuffer = await ctx.decodeAudioData(arrayBuf)
+            const result = await detectLaughter(audioBuffer)
+            return result.events.map((ev) => ({
+                kind: ev.kind,
+                startSec: ev.start,
+                endSec: ev.end,
+                confidence: ev.confidence,
+            }))
+        } finally {
+            void ctx.close().catch(() => undefined)
+        }
+    } catch {
+        return []
+    }
 }
 
 export async function uploadNote(note: NewNote): Promise<VoiceNote> {
@@ -73,7 +100,15 @@ export async function uploadNote(note: NewNote): Promise<VoiceNote> {
         .uploadToSignedUrl(ticket.path, ticket.token, new Blob([note.blob], { type: contentType }), { contentType })
     if (error) throw new Error(`Your voice note wasn't sent. ${error.message}`)
 
-    return toNote(await api<ApiNote>(`/api/notes/${ticket.id}/complete`, { method: 'POST' }))
+    const audioEvents = note.audioEvents ?? (await detectAudioEventsSafe(note.blob))
+    const completeBody = audioEvents.length > 0 ? { audioEvents } : undefined
+
+    return toNote(
+        await api<ApiNote>(`/api/notes/${ticket.id}/complete`, {
+            method: 'POST',
+            body: completeBody,
+        }),
+    )
 }
 
 // Fetch the whole file rather than stream it: notes are small, and scrubbing works properly.
