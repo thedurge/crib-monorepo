@@ -1,5 +1,6 @@
 import { type MutableRefObject, type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation, useOutlet } from 'react-router'
+import { CallNotifications } from './CallNotifications'
 import {
     markHeard,
     closeTranscript,
@@ -238,6 +239,8 @@ export function Shell() {
 
     return (
         <div className={`shell ${isCall ? 'shell-call' : 'has-dock'}`}>
+            {/* Call notifications */}
+            {!isCall && <CallNotifications />}
             {isCall ? (
                 outlet
             ) : showCdDeck ? (

@@ -1,0 +1,200 @@
+.call-notification-container {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    z-index: 99999;
+    width: min(390px, calc(100vw - 32px));
+    pointer-events: none;
+}
+
+.call-notification {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+
+    padding: 18px;
+    border-radius: 16px;
+
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid rgba(22, 58, 46, 0.15);
+
+    box-shadow:
+        0 15px 45px rgba(20, 24, 31, 0.16),
+        0 3px 10px rgba(20, 24, 31, 0.06);
+
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+
+    color: #14181f;
+
+    pointer-events: auto;
+
+    animation: callNotificationEnter 0.35s ease-out;
+}
+
+.call-notification-icon {
+    position: relative;
+    flex-shrink: 0;
+
+    width: 46px;
+    height: 46px;
+
+    display: grid;
+    place-items: center;
+
+    border-radius: 50%;
+
+    background: #e4f5eb;
+    color: #16804a;
+
+    font-size: 23px;
+}
+
+.call-notification-pulse {
+    position: absolute;
+    inset: -4px;
+
+    border: 2px solid #269c69;
+    border-radius: 50%;
+
+    animation: callPulse 1.8s infinite;
+}
+
+.call-notification-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.call-notification-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+
+    margin-bottom: 6px;
+}
+
+.call-notification-heading strong {
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.call-live-indicator {
+    padding: 3px 7px;
+
+    border-radius: 5px;
+
+    background: #e4f5eb;
+    color: #16804a;
+
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.7px;
+}
+
+.call-notification-content p {
+    margin: 0 0 5px;
+
+    font-size: 13px;
+    line-height: 1.5;
+
+    color: #333c46;
+}
+
+.call-notification-room {
+    display: block;
+
+    margin-top: 5px;
+
+    color: #737d89;
+    font-size: 12px;
+}
+
+.call-notification-open {
+    display: inline-flex;
+    align-items: center;
+
+    margin-top: 12px;
+    padding: 0;
+
+    color: #16804a;
+
+    font-size: 13px;
+    font-weight: 700;
+
+    cursor: pointer;
+}
+
+.call-notification-open:hover {
+    color: #0d6036;
+    text-decoration: underline;
+}
+
+.call-notification-close {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+
+    width: 26px;
+    height: 26px;
+
+    display: grid;
+    place-items: center;
+
+    border-radius: 50%;
+
+    color: #78818b;
+    font-size: 22px;
+
+    cursor: pointer;
+}
+
+.call-notification-close:hover {
+    background: #edf0f3;
+    color: #14181f;
+}
+
+@keyframes callNotificationEnter {
+    from {
+        opacity: 0;
+        transform: translateX(30px) scale(0.97);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0) scale(1);
+    }
+}
+
+@keyframes callPulse {
+    0% {
+        transform: scale(0.9);
+        opacity: 0.8;
+    }
+
+    100% {
+        transform: scale(1.45);
+        opacity: 0;
+    }
+}
+
+@media (max-width: 600px) {
+    .call-notification-container {
+        top: 12px;
+        right: 12px;
+        width: calc(100vw - 24px);
+    }
+
+    .call-notification {
+        padding: 15px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .call-notification,
+    .call-notification-pulse {
+        animation: none;
+    }
+}
