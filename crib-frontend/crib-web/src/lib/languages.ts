@@ -1,6 +1,6 @@
 import type { VoiceNote } from '../types'
 
-// The languages a person can choose to read in (all 23 languages supported by Sarvam Translate).
+// The languages a person can choose to read in. Mayura translates 11 of them, Sarvam Translate the other 12.
 export const LANGUAGES = [
     { code: 'en-IN', name: 'English' },
     { code: 'hi-IN', name: 'Hindi' },
@@ -27,6 +27,9 @@ export const LANGUAGES = [
     { code: 'sa-IN', name: 'Sanskrit' },
 ]
 
+// Sarvam can write these in English letters too. The rest come in their own script only.
+const WITH_ENGLISH_LETTERS = ['hi-IN', 'bn-IN', 'mr-IN', 'te-IN', 'ta-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'od-IN', 'pa-IN']
+
 export function languageName(code: string): string {
     return LANGUAGES.find((language) => language.code === code)?.name ?? code
 }
@@ -42,10 +45,25 @@ export function withoutScript(code: string): string {
 
 // Every way to read a transcript: each language, then the same language in English letters.
 export const TRANSCRIPT_CHOICES = LANGUAGES.flatMap(({ code, name }) =>
-    code === 'en-IN'
-        ? [{ code, name }]
-        : [{ code, name }, { code: inEnglishLetters(code), name: `${name}, in English letters` }],
+    WITH_ENGLISH_LETTERS.includes(code)
+        ? [{ code, name }, { code: inEnglishLetters(code), name: `${name}, in English letters` }]
+        : [{ code, name }],
 )
+
+// Someone may have picked "Urdu, in English letters" back when it was on the list. Give them Urdu.
+export function availableChoice(choice: string): string {
+    return TRANSCRIPT_CHOICES.some(({ code }) => code === choice) ? choice : withoutScript(choice)
+}
+
+// How the "as spoken" words of a note are written: in English letters where there are any.
+export function asSpokenLang(code: string): string {
+    return WITH_ENGLISH_LETTERS.includes(code) ? `${code.split('-')[0]}-Latn` : code
+}
+
+// Urdu, Kashmiri and Sindhi are written from right to left.
+export function directionOf(lang?: string): 'rtl' | undefined {
+    return lang && ['ur-IN', 'ks-IN', 'sd-IN'].includes(lang) ? 'rtl' : undefined
+}
 
 // Our own setting, not a language code: show the words as they were said, in English letters.
 export const AS_SPOKEN = 'as-spoken'

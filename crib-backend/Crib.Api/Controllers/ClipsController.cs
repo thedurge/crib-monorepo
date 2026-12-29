@@ -15,8 +15,6 @@ namespace Crib.Api.Controllers;
 public class ClipsController(CribDbContext db, SupabaseStorage storage) : ControllerBase
 {
     private static readonly TimeSpan LinkLifetime = TimeSpan.FromHours(1);
-    private static readonly HashSet<string> Languages =
-        ["en-IN", "hi-IN", "kn-IN", "ta-IN", "te-IN", "ml-IN", "mr-IN", "bn-IN", "gu-IN", "pa-IN", "od-IN"];
 
     // GET /api/clips: recent clips across all my rooms (created in or shared to), newest first, with signed audio links.
     [HttpGet]
@@ -132,9 +130,7 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
     public async Task<ActionResult<NoteTranslationDto>> TranslateSegment(
         Guid clipId, Guid segmentId, string language, [FromServices] ISarvamClient sarvam, CancellationToken ct)
     {
-        var inEnglishLetters = language.Contains("-Latn-", StringComparison.Ordinal);
-        var target = language.Replace("-Latn-", "-");
-        if (!Languages.Contains(target) || (inEnglishLetters && target == "en-IN"))
+        if (!SarvamLanguages.TryParseChoice(language, out var target, out var inEnglishLetters))
             return BadRequest(new { message = "Choose a language." });
 
         var userId = User.GetSupabaseUserId();
@@ -157,6 +153,9 @@ public class ClipsController(CribDbContext db, SupabaseStorage storage) : Contro
         if (string.IsNullOrWhiteSpace(seg.AsSpoken))
             return Conflict(new { message = "This clip segment has no transcript yet." });
 
+        // Languages without English letters are saved in their own script, so there is nothing to translate.
+        if (seg.LanguageCode == target && !SarvamLanguages.HasEnglishLetters(target))
+            return new NoteTranslationDto(seg.AsSpoken);
         if (seg.Translations is not null && seg.Translations.TryGetValue(language, out var saved))
             return new NoteTranslationDto(saved);
 

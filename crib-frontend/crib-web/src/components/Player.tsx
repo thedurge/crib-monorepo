@@ -5,7 +5,7 @@ import type { SliderHandle } from '@progress/kendo-react-inputs'
 import { useEffect, useMemo, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { clock } from '../lib/format'
-import { AS_SPOKEN, inEnglishLetters, languageName, withoutScript } from '../lib/languages'
+import { AS_SPOKEN, asSpokenLang, inEnglishLetters, languageName, withoutScript } from '../lib/languages'
 import { buildLyricsLines } from '../lib/lyrics'
 import { markHeard, stopPlaying, useStore } from '../lib/store'
 import type { NowPlaying } from '../lib/store'
@@ -22,7 +22,7 @@ function transcriptFor(note: VoiceNote, lang: string): { text: string | null; hi
         return { text: null, hint: "We couldn't write this one down. Have a listen.", isOriginal: false }
     }
     if (lang === AS_SPOKEN || (note.languageCode && lang === inEnglishLetters(note.languageCode))) {
-        return { text: note.asSpoken, hint: null, lang: `${note.languageCode?.slice(0, 2)}-Latn`, isOriginal: true }
+        return { text: note.asSpoken, hint: null, lang: note.languageCode ? asSpokenLang(note.languageCode) : undefined, isOriginal: true }
     }
     const translated = note.translations?.[lang]
     if (translated) return { text: translated, hint: null, lang, isOriginal: false }

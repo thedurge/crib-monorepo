@@ -23,10 +23,6 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
     private const int MaxPeaks = 100;
     private static readonly TimeSpan LinkLifetime = TimeSpan.FromHours(1);
 
-    // The languages Sarvam's translation model can write.
-    private static readonly HashSet<string> Languages =
-        ["en-IN", "hi-IN", "kn-IN", "ta-IN", "te-IN", "ml-IN", "mr-IN", "bn-IN", "gu-IN", "pa-IN", "od-IN"];
-
     // GET /api/notes: the newest notes across all my rooms, oldest first, with private links to the audio.
     [HttpGet("notes")]
     public async Task<List<VoiceNoteDto>> GetMyNotes(CancellationToken ct)
@@ -297,9 +293,7 @@ public class NotesController(CribDbContext db, SupabaseStorage storage, Transcri
     public async Task<ActionResult<NoteTranslationDto>> Translate(
         Guid id, string language, [FromServices] ISarvamClient sarvam, CancellationToken ct)
     {
-        var inEnglishLetters = language.Contains("-Latn-", StringComparison.Ordinal);
-        var target = language.Replace("-Latn-", "-");
-        if (!Languages.Contains(target) || (inEnglishLetters && target == "en-IN"))
+        if (!SarvamLanguages.TryParseChoice(language, out var target, out var inEnglishLetters))
             return BadRequest(new { message = "Choose a language." });
 
         var note = await MyNotes().SingleOrDefaultAsync(n => n.Id == id, ct);

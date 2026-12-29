@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { CSSProperties, ReactNode } from 'react'
 import { bubbleVars, resolveKaraoke, resolveTransition } from '../lib/bubbles'
 import { clock } from '../lib/format'
+import { directionOf } from '../lib/languages'
 import { findActiveLineIndex, getLineProgress } from '../lib/lyrics'
 import type { LyricsLine } from '../lib/lyrics'
 import type { BubbleStyle } from '../types'
@@ -191,6 +192,7 @@ export function LyricsSpeechBubble({
                 className={`lyrics-viewport lyrics-transition-${transition} lyrics-karaoke-${karaoke}${interactive ? ' is-interactive' : ''}`}
                 onScroll={handleScroll}
                 lang={lang}
+                dir={directionOf(lang)}
                 aria-label="Transcript lyrics"
             >
                 <div className="lyrics-track">

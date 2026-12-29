@@ -1,4 +1,4 @@
-import { AS_SPOKEN, inEnglishLetters } from '../../lib/languages'
+import { AS_SPOKEN, asSpokenLang, inEnglishLetters } from '../../lib/languages'
 import { suppressLaughTokens } from '../../lib/laughter'
 import { timeWords, type Span } from '../../lib/wordTiming'
 import type { ReactionEvent, ReactionKind, Turn, VoiceNote, Word } from '../../types'
@@ -89,7 +89,7 @@ function resolveSegmentTranscript(
             return {
                 text: asSpoken,
                 isOriginal: true,
-                lang: seg.languageCode ? `${seg.languageCode.slice(0, 2)}-Latn` : undefined,
+                lang: seg.languageCode ? asSpokenLang(seg.languageCode) : undefined,
             }
         }
         const translated = seg.translations?.[lang]?.trim()
@@ -99,7 +99,7 @@ function resolveSegmentTranscript(
         return {
             text: asSpoken,
             isOriginal: true,
-            lang: seg.languageCode ? `${seg.languageCode.slice(0, 2)}-Latn` : undefined,
+            lang: seg.languageCode ? asSpokenLang(seg.languageCode) : undefined,
         }
     }
 

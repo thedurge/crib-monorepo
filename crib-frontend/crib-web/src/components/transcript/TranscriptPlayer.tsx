@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import type { Person, ReactionEvent, Turn, VoiceNote } from '../../types'
 import { bubbleVars, defaultBubble } from '../../lib/bubbles'
 import { clock } from '../../lib/format'
+import { directionOf } from '../../lib/languages'
 import { useStore } from '../../lib/store'
 import type { Span } from '../../lib/wordTiming'
 import { CdDisc } from '../cd/CdDisc'
@@ -253,6 +254,7 @@ export function TranscriptPlayer({
                                                 style={bubbleVars(person.bubble)}
                                                 data-pattern={person.bubble.pattern}
                                                 lang={item.lang}
+                                                dir={directionOf(item.lang)}
                                             >
                                                 {item.lines.map((line) => {
                                                     const isActive = activeId === line.id

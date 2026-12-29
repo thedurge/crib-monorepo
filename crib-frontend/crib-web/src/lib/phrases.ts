@@ -57,6 +57,13 @@ export function phrasesFor(choice: string): { bubble: string; hint: string; lang
     }
 
     const phrases = PHRASES[withoutScript(choice)]
+    if (!phrases && choice !== 'en-IN') {
+        return {
+            bubble: "Guess who's home! Somebody put the kettle on.",
+            hint: `Everything is translated into ${languageName(choice)}, in its own script.`,
+            lang: 'en-IN',
+        }
+    }
     if (!phrases) {
         return {
             bubble: "Guess who's home! Somebody put the kettle on.",

@@ -16,6 +16,7 @@ builder.Services.Configure<SarvamOptions>(options =>
     options.BaseUrl = builder.Configuration["SARVAM_BASE_URL"] ?? options.BaseUrl;
     options.SttModel = builder.Configuration["SARVAM_STT_MODEL"] ?? options.SttModel;
     options.TranslateModel = builder.Configuration["SARVAM_TRANSLATE_MODEL"] ?? options.TranslateModel;
+    options.TranslateFallbackModel = builder.Configuration["SARVAM_TRANSLATE_FALLBACK_MODEL"] ?? options.TranslateFallbackModel;
     options.LlmModel = builder.Configuration["SARVAM_LLM_MODEL"] ?? options.LlmModel;
     options.PrismModel = builder.Configuration["SARVAM_PRISM_MODEL"] ?? options.PrismModel;
     options.EmbeddingModel = builder.Configuration["SARVAM_EMBEDDING_MODEL"] ?? options.EmbeddingModel;

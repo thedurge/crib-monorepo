@@ -11,7 +11,7 @@ public static class SarvamText
         var rest = text.Trim();
         while (rest.Length > MaxLength)
         {
-            var cut = rest.LastIndexOfAny(['.', '?', '!', '।'], MaxLength - 1) + 1;
+            var cut = rest.LastIndexOfAny(['.', '?', '!', '।', '۔', '؟', '᱾', '꯫'], MaxLength - 1) + 1;
             if (cut < MaxLength / 2) cut = rest.LastIndexOf(' ', MaxLength - 1);
             if (cut <= 0) cut = MaxLength;
             yield return rest[..cut].Trim();
