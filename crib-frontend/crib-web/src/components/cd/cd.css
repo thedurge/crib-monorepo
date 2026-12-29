@@ -1698,15 +1698,12 @@
 .cd-burn-bin.is-open { outline: 2px solid rgba(78, 89, 104, 0.7); outline-offset: 4px; background: rgba(255, 255, 255, 0.6); }
 .cd-burn-pile-1 .cd-case-wrap { border-radius: 10px; transition: outline-color 160ms ease; outline: 2px solid transparent; outline-offset: 4px; }
 .cd-burn-cases-ring { display: none; }
-.cd-burn-pile.is-target .cd-burn-pile-1 .cd-case-wrap { outline-color: rgba(78, 89, 104, 0.7); background: rgba(255, 255, 255, 0.35); }
 .cd-burn-pile { left: auto; right: 1rem; bottom: 0.4rem; }
 .cd-burn-traveller-ring { display: none; }
 
 .cd-burn-bin { padding: 6px; }
 .cd-burn-bin.is-open { outline: 2px solid rgba(78, 89, 104, 0.7); border-radius: 16px; }
 .cd-burn-pile-1 { border-radius: 12px; }
-.cd-burn-pile.is-target .cd-burn-pile-1 { box-shadow: 0 0 0 3px rgba(78, 89, 104, 0.7), 0 0 0 7px rgba(255, 255, 255, 0.55); }
-.cd-burn-pile.is-target .cd-burn-pile-1 .cd-case-wrap { outline-color: transparent; background: none; }
 
 /* No red while swiping: selection is shown on the bin / case instead */
 .cd-burn-stage.is-scrap .cd-burn-led { background: var(--cd-deck-accent); box-shadow: none; }
@@ -1719,5 +1716,69 @@
 
 /* Remove selection outlines on bin and CD case; lid open & lift are the feedback */
 .cd-burn-bin.is-open { outline: none; background: none; }
-.cd-burn-pile.is-target .cd-burn-pile-1 { box-shadow: none; }
-.cd-burn-pile.is-target .cd-burn-pile-1 .cd-case-wrap { outline: none; background: none; }
+
+/* Hint above the mic: on hover, on keyboard focus, and after a tap that was too short */
+.cd-burn-mic-wrap { position: relative; display: inline-flex; }
+.cd-burn-tip {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 18px);
+    z-index: 6;
+    padding: 6px 11px;
+    border-radius: 8px;
+    background: var(--cd-deck-lcd-bg);
+    color: var(--cd-deck-lcd-ink);
+    border: 1px solid var(--cd-deck-border);
+    font: 600 0.78rem/1.3 var(--cd-deck-lcd-font);
+    white-space: nowrap;
+    box-shadow: 0 8px 18px -6px rgba(18, 24, 34, 0.4);
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, 4px);
+    transition: opacity 140ms ease, transform 140ms ease;
+}
+.cd-burn-tip::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    margin-left: -6px;
+    border: 6px solid transparent;
+    border-top-color: var(--cd-deck-lcd-bg);
+}
+.cd-burn-mic-wrap:has(:focus-visible) .cd-burn-tip,
+.cd-burn-mic-wrap.is-tipped .cd-burn-tip { opacity: 1; transform: translate(-50%, 0); }
+@media (hover: hover) {
+    .cd-burn-mic-wrap:hover .cd-burn-tip { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* Listen first, then Send or Discard */
+.cd-burn-choice {
+    min-width: 92px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: 1px solid var(--cd-deck-border);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.08)), var(--cd-deck-lid);
+    color: var(--cd-deck-ink);
+    font-size: 0.9rem;
+    font-weight: 700;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    transition: transform 70ms ease, box-shadow 70ms ease, filter 120ms ease;
+}
+.cd-burn-choice.is-send { background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.12)), var(--rani); color: #fff; }
+.cd-burn-choice:hover { filter: brightness(1.08); }
+.cd-burn-choice:active { transform: translateY(2px); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.28); }
+.cd-burn-listen::after { display: none; }
+
+/* Small screens: the pile goes behind the recorder, so it never covers Send */
+.cd-burn-dock-wrap { z-index: 5; }
+.cd-burn-stage { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 430px) {
+    .cd-burn-vu { display: none; }
+}
+@media (max-width: 370px) {
+    .cd-burn-key { padding: 4px 6px; letter-spacing: 0.03em; }
+    .cd-burn-key:nth-child(4) { display: none; }
+    .cd-burn-choice { min-width: 80px; padding: 0 10px; }
+}

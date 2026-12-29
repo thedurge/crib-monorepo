@@ -259,7 +259,7 @@ export default function RoomPage() {
                         </div>
 
                         {notesError && <p className="room-warning error" role="alert">{notesError}</p>}
-                        <RecordBar roomId={room.id} replyTo={withSender(replyToId) ?? null} onCancelReply={() => setReplyToId(null)} />
+                        <RecordBar key={room.id} roomId={room.id} replyTo={withSender(replyToId) ?? null} onCancelReply={() => setReplyToId(null)} />
                     </>
                 )}
             </main>
