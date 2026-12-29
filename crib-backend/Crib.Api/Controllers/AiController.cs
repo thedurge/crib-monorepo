@@ -36,6 +36,7 @@ public class AiController : ControllerBase
             {
                 stt = _options.SttModel,
                 translate = _options.TranslateModel,
+                translateFallback = _options.TranslateFallbackModel,
                 llm = _options.LlmModel,
                 prism = _options.PrismModel
             }

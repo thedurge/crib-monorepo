@@ -34,6 +34,7 @@
 /* Lyric lines: active = large & full colour; others shrink and fade */
 .tp-line { display: block; width: 100%; padding: 2px 0; border: none; background: transparent; color: inherit; font: inherit; font-size: .95rem; line-height: 1.38; text-align: left; cursor: pointer; transform-origin: left center; transition: opacity 260ms ease, transform 260ms ease, font-size 260ms ease; }
 .tp-row-right .tp-line { transform-origin: right center; text-align: right; }
+.tp-bubble[dir='rtl'] .tp-line { transform-origin: right center; text-align: right; }
 .tp-line.is-active { opacity: 1; font-size: 1.28rem; font-weight: 650; line-height: 1.3; }
 .tp-line.is-dimmed { opacity: .5; transform: scale(.94); }
 .tp-line:hover { opacity: .95; }

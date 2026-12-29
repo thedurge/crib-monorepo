@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { DEFAULT_CD_SKIN, readCdSkin, writeCdSkin } from '../components/cd'
 import { api, errorMessage } from './api'
 import { defaultBubble } from './bubbles'
-import { AS_SPOKEN, withoutScript, wordsIn } from './languages'
+import { AS_SPOKEN, availableChoice, withoutScript, wordsIn } from './languages'
 import { MOCK_MEMORIES, MOCK_PEOPLE, MOCK_ROOMS, MOCK_STICKERS, MOCK_VOICE_NOTES } from './mockData'
 import { supabase } from './supabase'
 import { deleteCallClip, fetchCallClips, saveClipToRoom, translateClipSegment, unsaveClipFromRoom } from './callClips'
@@ -136,7 +136,7 @@ export async function startLive() {
         ready: true,
         meId: me.id,
         people,
-        transcriptLang: me.transcriptLang ?? AS_SPOKEN,
+        transcriptLang: me.transcriptLang ? availableChoice(me.transcriptLang) : AS_SPOKEN,
         cdSkin: readCdSkin(me.id),
     })
     details.forEach(putRoom)

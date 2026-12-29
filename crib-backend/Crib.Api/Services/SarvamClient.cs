@@ -373,15 +373,20 @@ public sealed class SarvamClient : ISarvamClient
     {
         EnsureApiKey();
 
+        // Mayura sounds the way people talk, so use it whenever it knows both languages.
+        // Sarvam Translate knows the rest, but only does formal, and cannot write in English letters.
+        var useMayura = SarvamLanguages.MayuraCanTranslate(request.SourceLanguageCode, request.TargetLanguageCode);
+        var mode = string.IsNullOrWhiteSpace(request.Mode) ? "modern-colloquial" : request.Mode;
+
         var payload = new
         {
             input = request.Text,
             source_language_code = string.IsNullOrWhiteSpace(request.SourceLanguageCode) ? "auto" : request.SourceLanguageCode,
             target_language_code = request.TargetLanguageCode,
-            model = _options.TranslateModel,
-            mode = string.IsNullOrWhiteSpace(request.Mode) ? "modern-colloquial" : request.Mode,
+            model = useMayura ? _options.TranslateModel : _options.TranslateFallbackModel,
+            mode = useMayura ? mode : "formal",
             numerals_format = "international",
-            output_script = request.OutputScript
+            output_script = useMayura ? request.OutputScript : null
         };
 
         using var req = new HttpRequestMessage(HttpMethod.Post, "/translate")
@@ -401,9 +406,13 @@ public sealed class SarvamClient : ISarvamClient
         var raw = JsonSerializer.Deserialize<SarvamTranslateRawResponse>(body, JsonOptions)
                   ?? throw new SarvamApiException(502, "Empty response from Sarvam Translate.");
 
+        var translated = raw.TranslatedText ?? string.Empty;
+        if (!useMayura && request.OutputScript == "roman")
+            translated = await RomanizeAsync(translated, request.TargetLanguageCode, cancellationToken);
+
         return new TranslateResponse(
             RequestId: raw.RequestId,
-            TranslatedText: raw.TranslatedText ?? string.Empty,
+            TranslatedText: translated,
             SourceLanguageCode: raw.SourceLanguageCode ?? request.SourceLanguageCode,
             TargetLanguageCode: request.TargetLanguageCode
         );
@@ -416,6 +425,8 @@ public sealed class SarvamClient : ISarvamClient
     {
         // Already in English letters, or nothing was said.
         if (languageCode == "en-IN" || string.IsNullOrWhiteSpace(text)) return text;
+        // Sarvam cannot write this language in English letters, so keep its own script.
+        if (!string.IsNullOrWhiteSpace(languageCode) && !SarvamLanguages.HasEnglishLetters(languageCode)) return text;
         EnsureApiKey();
 
         var parts = new List<string>();
