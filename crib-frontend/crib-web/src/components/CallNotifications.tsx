@@ -1,8 +1,10 @@
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
+import { CdDisc, getCdSkin } from './cd'
+import { Icon } from './Icon'
 import '../styles/call-notifications.css'
 import { createPortal } from 'react-dom'
 
@@ -14,15 +16,16 @@ type Notification = {
     id: string
     roomId: string
     roomName: string
+    // Whose CD is in the player.
+    personId: string
     message: string
-    type: 'started' | 'joined' | 'active'
+    type: 'started' | 'joined' | 'active' | 'ended'
 }
 
 const POLL_INTERVAL = 6000
-const NOTIFICATION_DURATION = 7000
 
 export function CallNotifications() {
-    const { rooms, people, meId, demo } = useStore()
+    const { rooms, people, meId, demo, cdSkin } = useStore()
     const navigate = useNavigate()
 
     const [notification, setNotification] =
@@ -30,7 +33,6 @@ export function CallNotifications() {
 
     const previousCalls = useRef<Map<string, Set<string>>>(new Map())
     const initialized = useRef(false)
-    const notificationTimer = useRef<number | null>(null)
 
     useEffect(() => {
         // No real API calls in demo mode.
@@ -86,6 +88,7 @@ export function CallNotifications() {
                                 id: `${room.id}-${Date.now()}`,
                                 roomId: room.id,
                                 roomName: room.name,
+                                personId: [...otherPeople][0],
                                 message: `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'
                                     } already on a call.`,
                                 type: 'active'
@@ -108,6 +111,7 @@ export function CallNotifications() {
                                 id: `${room.id}-${Date.now()}`,
                                 roomId: room.id,
                                 roomName: room.name,
+                                personId: newlyJoined[0],
                                 message: started
                                     ? `${names.join(', ')} started a call.`
                                     : `${names.join(', ')} joined the call.`,
@@ -117,21 +121,21 @@ export function CallNotifications() {
                     }
 
                     previousCalls.current.set(room.id, otherPeople)
+
+                    // The popup stays until it is closed, so it must not call a finished call live.
+                    if (otherPeople.size === 0) {
+                        setNotification(shown =>
+                            shown?.roomId === room.id && shown.type !== 'ended'
+                                ? { ...shown, type: 'ended', message: 'Everyone has left the call.' }
+                                : shown
+                        )
+                    }
                 }
 
                 initialized.current = true
 
                 if (latestNotification) {
                     setNotification(latestNotification)
-
-                    if (notificationTimer.current !== null) {
-                        window.clearTimeout(notificationTimer.current)
-                    }
-
-                    notificationTimer.current = window.setTimeout(
-                        () => setNotification(null),
-                        NOTIFICATION_DURATION
-                    )
                 }
             } catch (error) {
                 console.error('Call notification check failed:', error)
@@ -174,10 +178,6 @@ export function CallNotifications() {
                 window.clearTimeout(timer)
             }
 
-            if (notificationTimer.current !== null) {
-                window.clearTimeout(notificationTimer.current)
-            }
-
             document.removeEventListener(
                 'visibilitychange',
                 handleVisibility
@@ -187,54 +187,57 @@ export function CallNotifications() {
 
     if (!notification) return null
 
-    function openRoom() {
-        if (!notification) return
+    const { roomId, type } = notification
+    const live = type !== 'ended'
+    const skin = getCdSkin(cdSkin)
 
-        navigate(
-            `/rooms/${notification.roomId}${demo ? '?demo=1' : ''}`
-        )
-
+    function goTo(path: string) {
+        navigate(`${path}${demo ? '?demo=1' : ''}`)
         setNotification(null)
     }
 
+    // A small copy of the CD player, in whichever look the person picked for theirs.
     return createPortal(
         <div className="call-notification-container">
             <div
                 key={notification.id}
-                className="call-notification"
+                className={`cd-deck ${skin.className} call-notification${live ? ' is-live' : ''}`}
+                style={skin.vars as CSSProperties}
                 role="status"
                 aria-live="polite"
             >
-                <div className="call-notification-icon">
-                    <span className="call-notification-pulse" />
-                    <span aria-hidden="true">☎</span>
+                <div className="call-notification-well" aria-hidden="true">
+                    <CdDisc person={people[notification.personId]} size={72} spinning={live} />
+                    <span className="call-notification-pin" />
                 </div>
 
                 <div className="call-notification-content">
-                    <div className="call-notification-heading">
-                        <strong>
-                            {notification.type === 'started'
-                                ? 'Call started'
-                                : notification.type === 'joined'
-                                    ? 'Someone joined'
-                                    : 'Call in progress'}
-                        </strong>
-                        <span className="call-live-indicator">LIVE</span>
+                    <p className="call-notification-lcd">
+                        <span className="call-notification-led" aria-hidden="true" />
+                        <span className="call-notification-state">{live ? 'LIVE' : 'CALL ENDED'}</span>
+                        <span className="call-notification-room">{notification.roomName}</span>
+                    </p>
+
+                    <p className="call-notification-message">{notification.message}</p>
+
+                    <div className="call-notification-keys">
+                        {live && (
+                            <button
+                                type="button"
+                                className="call-notification-key is-join"
+                                onClick={() => goTo(`/rooms/${roomId}/call`)}
+                            >
+                                <Icon name="phone" size={15} /> Join
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="call-notification-key"
+                            onClick={() => goTo(`/rooms/${roomId}`)}
+                        >
+                            Open room
+                        </button>
                     </div>
-
-                    <p>{notification.message}</p>
-
-                    <span className="call-notification-room">
-                        {notification.roomName}
-                    </span>
-
-                    <button
-                        type="button"
-                        className="call-notification-open"
-                        onClick={openRoom}
-                    >
-                        Open room →
-                    </button>
                 </div>
 
                 <button
@@ -243,7 +246,7 @@ export function CallNotifications() {
                     aria-label="Dismiss notification"
                     onClick={() => setNotification(null)}
                 >
-                    ×
+                    <Icon name="close" size={16} />
                 </button>
             </div>
         </div>,

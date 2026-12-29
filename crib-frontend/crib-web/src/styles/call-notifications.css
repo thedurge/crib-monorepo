@@ -1,3 +1,4 @@
+/* The call popup: a small CD player. Its colours come from the player skin (cdSkins.ts). */
 .call-notification-container {
     position: fixed;
     top: 24px;
@@ -7,58 +8,40 @@
     pointer-events: none;
 }
 
-.call-notification {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
+.call-notification.cd-deck {
+    align-items: center;
     gap: 14px;
-
-    padding: 18px;
-    border-radius: 16px;
-
-    background: rgba(255, 255, 255, 0.96);
-    border: 1px solid rgba(22, 58, 46, 0.15);
-
+    padding: 14px;
     box-shadow:
-        0 15px 45px rgba(20, 24, 31, 0.16),
-        0 3px 10px rgba(20, 24, 31, 0.06);
-
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-
-    color: #14181f;
-
+        var(--cd-deck-shadow),
+        0 22px 44px -16px rgba(18, 24, 34, 0.38);
     pointer-events: auto;
-
-    animation: callNotificationEnter 0.35s ease-out;
+    animation: callNotificationEnter 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.call-notification-icon {
+/* The well, with the caller's CD on the spindle */
+.call-notification-well {
     position: relative;
-    flex-shrink: 0;
-
-    width: 46px;
-    height: 46px;
-
+    flex: none;
     display: grid;
     place-items: center;
-
+    width: 86px;
+    height: 86px;
     border-radius: 50%;
-
-    background: #e4f5eb;
-    color: #16804a;
-
-    font-size: 23px;
+    border: 1.5px solid var(--cd-deck-border);
+    background: var(--cd-deck-well);
+    box-shadow:
+        inset 0 3px 8px rgba(0, 0, 0, 0.24),
+        0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
-.call-notification-pulse {
+.call-notification-pin {
     position: absolute;
-    inset: -4px;
-
-    border: 2px solid #269c69;
+    width: 9px;
+    height: 9px;
     border-radius: 50%;
-
-    animation: callPulse 1.8s infinite;
+    background: radial-gradient(circle at 35% 35%, #ffffff, #8f98a6);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 .call-notification-content {
@@ -66,93 +49,123 @@
     min-width: 0;
 }
 
-.call-notification-heading {
+/* The little screen. It stops short of the close button. */
+.call-notification-lcd {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-
-    margin-bottom: 6px;
+    gap: 7px;
+    margin-right: 34px;
+    padding: 5px 9px;
+    border-radius: 7px;
+    background: var(--cd-deck-lcd-bg);
+    color: var(--cd-deck-lcd-ink);
+    font: 600 0.72rem/1.3 var(--cd-deck-lcd-font);
+    text-shadow: var(--cd-deck-lcd-glow);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
-.call-notification-heading strong {
-    font-size: 14px;
-    font-weight: 700;
+.call-notification-led {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.35;
 }
 
-.call-live-indicator {
-    padding: 3px 7px;
-
-    border-radius: 5px;
-
-    background: #e4f5eb;
-    color: #16804a;
-
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.7px;
+.is-live .call-notification-led {
+    background: var(--cd-deck-accent);
+    box-shadow: 0 0 8px var(--cd-deck-accent);
+    opacity: 1;
+    animation: callLed 1.4s ease-in-out infinite;
 }
 
-.call-notification-content p {
-    margin: 0 0 5px;
-
-    font-size: 13px;
-    line-height: 1.5;
-
-    color: #333c46;
+.call-notification-state {
+    flex: none;
+    letter-spacing: 0.08em;
 }
 
 .call-notification-room {
-    display: block;
-
-    margin-top: 5px;
-
-    color: #737d89;
-    font-size: 12px;
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.8;
 }
 
-.call-notification-open {
+.call-notification-message {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    margin: 8px 0 10px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+/* Keys that press down, like the ones on the player */
+.call-notification-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.call-notification-key {
     display: inline-flex;
     align-items: center;
-
-    margin-top: 12px;
-    padding: 0;
-
-    color: #16804a;
-
-    font-size: 13px;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 13px;
+    border-radius: 9px;
+    border: 1px solid var(--cd-deck-border);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.08)), var(--cd-deck-lid);
+    color: var(--cd-deck-ink);
+    font-size: 0.82rem;
     font-weight: 700;
-
-    cursor: pointer;
+    white-space: nowrap;
+    box-shadow:
+        0 2px 0 rgba(0, 0, 0, 0.26),
+        inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    transition: transform 70ms ease, box-shadow 70ms ease, filter 120ms ease;
 }
 
-.call-notification-open:hover {
-    color: #0d6036;
-    text-decoration: underline;
+.call-notification-key.is-join {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.14)), var(--cd-deck-btn-bg);
+    color: var(--cd-deck-btn-ink);
+}
+
+.call-notification-key:hover {
+    filter: brightness(1.08);
+}
+
+.call-notification-key:active {
+    transform: translateY(2px);
+    box-shadow: 0 0 0 rgba(0, 0, 0, 0.26), inset 0 2px 4px rgba(0, 0, 0, 0.28);
 }
 
 .call-notification-close {
     position: absolute;
-    top: 8px;
+    top: 10px;
     right: 10px;
-
-    width: 26px;
-    height: 26px;
-
     display: grid;
     place-items: center;
-
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
-
-    color: #78818b;
-    font-size: 22px;
-
-    cursor: pointer;
+    color: var(--cd-deck-muted);
 }
 
 .call-notification-close:hover {
-    background: #edf0f3;
-    color: #14181f;
+    background: var(--cd-deck-lid);
+    color: var(--cd-deck-ink);
+}
+
+.call-notification :focus-visible {
+    outline: 2px solid var(--cd-deck-accent);
+    outline-offset: 2px;
 }
 
 @keyframes callNotificationEnter {
@@ -167,15 +180,9 @@
     }
 }
 
-@keyframes callPulse {
-    0% {
-        transform: scale(0.9);
-        opacity: 0.8;
-    }
-
-    100% {
-        transform: scale(1.45);
-        opacity: 0;
+@keyframes callLed {
+    50% {
+        opacity: 0.35;
     }
 }
 
@@ -186,15 +193,15 @@
         width: calc(100vw - 24px);
     }
 
-    .call-notification {
-        padding: 15px;
+    .call-notification.cd-deck {
+        max-width: none;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-
-    .call-notification,
-    .call-notification-pulse {
+    .call-notification.cd-deck,
+    .is-live .call-notification-led,
+    .call-notification .cd-disc {
         animation: none;
     }
 }
