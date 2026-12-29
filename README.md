@@ -1,14 +1,18 @@
 # Crib
-A voice-first social app for your actual circle: family, friends and others scattered across cities and languages.
+Welcome to **Crib**—a cosy digital home built for the people who actually feel like home.
 
-## How It Works
-Imagine everyone in your circle has their own personal **CD player**.
+A voice-first social app for your actual circle: family, friends, and loved ones scattered across cities, time zones, and languages.
 
-When a family member or close friend records a voice note, it arrives on your shelf like a **CD**—ready to drop in and play whenever you have a quiet moment, hearing the laugh, the pause, and the warmth in their real voice. And when you hop on a live call together, an **invisible AI agent** listens quietly in the background. It never interrupts and never joins the conversation. Instead, after the call ends, it pulls out the funniest, warmest, and most memorable moments and presses them into **memory CDs** that you can spin back on your CD player anytime.
+## Welcome Home (How It Works)
+Think of Crib less like another app to scroll and more like a warm, lived-in home you can always drop by. Inside, you can create **rooms** for each of your most important circles—a Sunday room for family, a late-night hangout for your closest friends, a quiet corner for the cousins scattered across cities.
 
-Your **memories refresh daily**, and every week Crib also turns your circle's signature catchphrases and laughs from voice notes into collectible **voice stickers** you can stick onto CD cases and play back anytime. These **weekly sticker drops** add a little sense of excitement that keeps you wanting to interact with the people you care about.
+In this household, everyone has their own personal **audio gear**—their very own **CD player**—to record and leave voice messages for each other whenever the moment strikes.
 
-No algorithmic feed, no AI slop—just the voices of the people you actually care about, playable in whatever language you prefer to read.
+When a family member or close friend records a voice note, it arrives on your room's shelf like a **CD**—ready to drop in and play whenever you have a quiet moment, hearing the laugh, the pause, and the warmth in their real voice. And when you hop on a live call together, an **invisible AI agent** listens quietly in the background. It never interrupts and never joins the conversation. Instead, after the call ends, it pulls out the funniest, warmest, and most memorable moments and presses them into **memory CDs** that stay on the shelf for you to spin back on your CD player anytime.
+
+Your **memories refresh daily**, and every week Crib also turns your circle's signature catchphrases and laughs from voice notes into collectible **voice stickers** you can stick onto CD cases and play back anytime. These **weekly sticker drops** add a little sense of excitement that keeps you wanting to drop back into your rooms and interact with the people you care about.
+
+No algorithmic feed, no AI slop—just the voices of the people you actually care about, echoing warmly through your digital home and playable in whatever language you prefer to read.
 
 ## Motivation
 - This video by Mrwhosetheboss: [Why the internet is dying](https://youtu.be/QGIY1frbVik). tldr: Feeds and chats are filling up with AI slop, and it's pushing people apart.
